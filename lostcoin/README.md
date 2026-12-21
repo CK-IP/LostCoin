@@ -23,7 +23,7 @@ From the repository root, run the full check: `sh lostcoin/test.sh`. It runs npm
 - `src/domain/items.ts`: pure item validation, exact cents/count math, entry planning, and Temporal date ordering.
 - `src/storage/store.ts`: IndexedDB item upserts, append-only entries in insertion order, and transactional item/log deletion. Persisted records use field allow-lists.
 - `src/ui/App.tsx`: labelled forms, item details, log, editing, and native confirmation dialogs. Negative totals remain visible in red after confirmation.
-- `public/sw.js`: handwritten service worker; caches the HTML and its hashed local assets during installation, caches same-origin GET responses, and removes old app caches on activation. Bump the cache version when releasing.
+- `public/sw.js`: handwritten service worker; caches the HTML and its hashed local assets during installation, caches same-origin GET responses, and removes old app caches on activation. Pages load network-first with the cached copy as offline fallback; bumping the cache version drops old caches.
 
 Dollar amounts are integer cents; pack/inventory amounts are integer counts. Entries are append-only and retain their original remaining-after when an item's starting amount changes. Dates are ISO YYYY-MM-DD calendar strings. Maintenance records done dates; subscriptions store a price and next charge date without a spending log.
 

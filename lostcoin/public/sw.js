@@ -1,4 +1,5 @@
-// Bump this version when releasing a new app shell.
+// Pages load network-first, so a new release is picked up when online; the
+// cached copy is the offline fallback. Bump the version to drop old caches.
 const CACHE = 'lostcoin-shell-v1';
 const base = new URL('./', self.location.href);
 const shell = new URL('index.html', base).href;
@@ -28,12 +29,18 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== base.origin) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
+    if (event.request.mode === 'navigate') {
+      try {
+        const page = await fetch(event.request);
+        if (page.ok) await cache.put(shell, page.clone());
+        return page;
+      } catch {
+        return (await cache.match(shell)) ?? Response.error();
+      }
+    }
+    // Built assets have hashed names, so a cached copy never goes stale.
     const cached = await cache.match(event.request);
     if (cached) return cached;
-    if (event.request.mode === 'navigate') {
-      const app = await cache.match(shell);
-      if (app) return app;
-    }
     const response = await fetch(event.request);
     if (response.ok && response.type === 'basic') await cache.put(event.request, response.clone());
     return response;

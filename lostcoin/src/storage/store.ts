@@ -10,6 +10,7 @@ export interface Store {
   deleteItem(id: string): Promise<void>;
   addEntry(entry: Entry): Promise<void>;
   listEntries(itemId: string): Promise<Entry[]>;
+  listAllEntries(): Promise<Entry[]>;
   close(): void;
 }
 function pick<T extends object>(record: T, fields: readonly (keyof T)[]): T {
@@ -36,6 +37,7 @@ export async function openStore(dbName = 'lostcoin'): Promise<Store> {
     },
     async addEntry(entry) { await db.add('entries', pick(entry, ENTRY_FIELDS)); },
     listEntries: itemId => db.getAllFromIndex('entries', 'itemId', itemId),
+    listAllEntries: () => db.getAll('entries'),
     close: () => db.close(),
   };
 }

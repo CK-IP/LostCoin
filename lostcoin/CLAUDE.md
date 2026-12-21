@@ -11,7 +11,7 @@ Key modules:
 - `src/domain/items.ts`: pure validation, allow-listed records, cents/count math, immutable entry planning, and Temporal calendar ordering.
 - `src/storage/store.ts`: IndexedDB upserts and append-only logs, insertion ordering, transactional cascade deletion.
 - `src/ui/App.tsx`: React screens and forms, with useId labels and native dialog.showModal confirmations.
-- `public/sw.js`: handwritten offline app shell cache, including Vite hashed assets. Increment its cache version for releases; old LostCoin caches are cleared on activate.
+- `public/sw.js`: handwritten offline app shell cache, including Vite hashed assets. Pages load network-first (new releases arrive when online; the cached copy is the offline fallback); hashed assets are cache-first. Bumping the cache version drops old caches.
 
 Amounts are integer cents for dollars and integer counts for pack/inventory. Entries store remaining-after at creation; editing start changes only the current total. Never edit/delete individual entries. Maintenance has done dates and no amounts; subscriptions have price + next charge date and no log actions. Store dates as ISO YYYY-MM-DD strings and use Temporal plain dates for comparisons.
 
