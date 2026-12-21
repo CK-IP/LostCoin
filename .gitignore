@@ -29,3 +29,6 @@ __pycache__/
 .handoffs/
 
 .track/
+
+# Build output
+dist/
