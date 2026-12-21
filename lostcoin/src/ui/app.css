@@ -1,0 +1,53 @@
+:root { font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #183c36; background: #f5f4ee; font-synthesis: none; line-height: 1.5; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { max-inline-size: 44rem; padding: 1.25rem; margin-inline: auto; padding-block-end: 4rem; }
+header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .75rem; padding-block: .5rem 1.75rem; border-block-end: 1px solid #cbd3cb; margin-block-end: 1.5rem; }
+.brand { font-weight: 750; font-size: 1.35rem; letter-spacing: -.04em; }
+.local, .hint, small, .intro { color: #52655e; }
+.local { font-size: .75rem; }
+h1 { font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.15; letter-spacing: -.045em; overflow-wrap: anywhere; margin-block: 1rem; }
+h2 { font-size: 1.2rem; line-height: 1.3; margin-block-start: 1.75rem; }
+.intro { margin-block-end: 1.5rem; }
+button, input, select, textarea { font: inherit; font-size: 1rem; min-block-size: 3rem; border-radius: .65rem; }
+button { border: 1px solid #245747; background: #245747; color: white; padding: .7rem 1.1rem; cursor: pointer; font-weight: 650; }
+button:hover { filter: brightness(.94); }
+button:disabled { opacity: .6; cursor: wait; }
+.secondary { background: transparent; color: #245747; }
+.danger { color: #a52328; background: transparent; border-color: #a52328; }
+.back { padding-inline: .85rem; }
+:focus-visible { outline: 3px solid #a34c00; outline-offset: 4px; }
+.field { display: flex; flex-direction: column; gap: .35rem; margin-block: 1.1rem; }
+label { font-weight: 650; }
+input, select, textarea { inline-size: 100%; min-inline-size: 0; background: #fffefa; color: #183c36; border: 1px solid #708177; padding: .7rem; }
+textarea { resize: vertical; }
+input:user-invalid { border-color: #a52328; }
+.actions { display: flex; flex-wrap: wrap; gap: .65rem; margin-block: 1.5rem; }
+.items { list-style: none; padding: 0; display: grid; gap: .8rem; margin-block-start: 1.5rem; }
+.item { inline-size: 100%; display: grid; gap: .3rem; text-align: start; background: #fffefa; color: #183c36; padding: 1.15rem; border-color: #c0cec3; box-shadow: 0 2px 0 #183c3608; overflow-wrap: anywhere; }
+.item strong { font-size: 1.2rem; }
+.item small { font-weight: 400; margin-block-start: .3rem; }
+.eyebrow { text-transform: uppercase; letter-spacing: .1em; font-size: .7rem; font-weight: 750; color: #52655e; }
+.empty { border: 1px dashed #a6b7aa; border-radius: .8rem; padding: 1.25rem; margin-block-start: 1.5rem; }
+.empty h2 { margin-block-start: 0; }
+.overview { background: #e7eddf; padding: 1.25rem; border-radius: .8rem; margin-block: 1.5rem; }
+.total { font-size: clamp(1.5rem, 7vw, 2.5rem); letter-spacing: -.04em; font-weight: 700; margin-block: .45rem; overflow-wrap: anywhere; }
+[data-negative="true"], [role="alert"] { color: #b01923; }
+dt { font-size: .8rem; color: #52655e; }
+dd { margin: 0 0 .6rem; }
+.notes, td small { white-space: pre-wrap; overflow-wrap: anywhere; }
+.entry-form { padding-block: .5rem 1.25rem; border-block: 1px solid #bdcabb; }
+.table-wrap { max-inline-size: 100%; overflow-x: auto; }
+table { inline-size: 100%; border-collapse: collapse; font-size: .85rem; }
+caption { text-align: start; color: #52655e; padding-block-end: .5rem; }
+th, td { text-align: start; padding: .75rem .5rem; border-block-end: 1px solid #cbd3cb; vertical-align: top; }
+th { font-size: .75rem; }
+td:first-child { white-space: nowrap; }
+td small { display: block; min-inline-size: 5rem; }
+.footer-actions { border-block-start: 1px solid #cbd3cb; padding-block-start: 1.5rem; margin-block-start: 2rem; }
+dialog { color: #183c36; background: #fffefa; border: 1px solid #708177; border-radius: 1rem; max-inline-size: min(28rem, calc(100% - 2rem)); max-block-size: calc(100% - 2rem); padding: 1.5rem; }
+dialog h1 { font-size: 1.7rem; }
+dialog:modal { overscroll-behavior: contain; }
+dialog::backdrop { background: #122d26a6; overflow: hidden; overscroll-behavior: contain; }
+@media (min-width: 42rem) { main { padding-inline: 2rem; } }
+@media (forced-colors: active) { button, .item, .overview { border: 1px solid ButtonText; } }

@@ -1,19 +1,18 @@
-# LostCoin app: guidance
+# LostCoin development
 
-## What it does
+Read `../docs/domain.md` for terminology and owner rules. Work in this app directory; never change the locked acceptance tests in `tests/`.
 
-Tracks items (recurring credits, packs, balances, subscriptions, inventory, maintenance), a log of spends for each, what's left, when it's next due, and per-item reminders.
+Stack: Vite + React + TypeScript, IndexedDB through idb, Temporal.PlainDate with a locally bundled temporal-polyfill fallback, Vitest + Testing Library + fake-indexeddb. Plain CSS and system fonts.
 
-## Common Tasks
+Commands from `lostcoin/`: `npm install`, `npm run dev`, `npm run build`, `npm run preview`, `npm test`. Build before npm test because build acceptance tests inspect dist. Full check from repository root: `sh lostcoin/test.sh` (npm ci, production build, tsc --noEmit, Vitest).
 
-To be defined once the tech stack is chosen (setup / test / check / run).
+Key modules:
 
-## Key Modules
+- `src/domain/items.ts`: pure validation, allow-listed records, cents/count math, immutable entry planning, and Temporal calendar ordering.
+- `src/storage/store.ts`: IndexedDB upserts and append-only logs, insertion ordering, transactional cascade deletion.
+- `src/ui/App.tsx`: React screens and forms, with useId labels and native dialog.showModal confirmations.
+- `public/sw.js`: handwritten offline app shell cache, including Vite hashed assets. Increment its cache version for releases; old LostCoin caches are cleared on activate.
 
-Placeholder until code exists.
+Amounts are integer cents for dollars and integer counts for pack/inventory. Entries store remaining-after at creation; editing start changes only the current total. Never edit/delete individual entries. Maintenance has done dates and no amounts; subscriptions have price + next charge date and no log actions. Store dates as ISO YYYY-MM-DD strings and use Temporal plain dates for comparisons.
 
-## Architecture Notes
-
-- Rules and terminology: `../docs/domain.md`
-- Android app first; works offline; computer view is nice to have
-- One-way Google Calendar sync is the main reminder channel
+No secrets or sensitive identifiers; only nicknames, amounts, and optional ordinary notes. No runtime external network calls, external scripts/fonts, telemetry, or CDN polyfills. The service worker caches same-origin app files only. Persistence is per browser/device with no sync. Manifest/icon polish and schedules are separate issues.

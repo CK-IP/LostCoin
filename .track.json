@@ -1,3 +1,4 @@
 {
-  "guides": ["docs/domain.md"]
+  "guides": ["docs/domain.md"],
+  "test_cmd": "sh lostcoin/test.sh"
 }

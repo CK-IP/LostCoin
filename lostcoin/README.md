@@ -1,7 +1,30 @@
-# LostCoin app
+# LostCoin
 
-Phone-first tracker for credits, passes, gift cards and subscriptions.
+A phone-first, local web app for credits, packs, balances, subscriptions, inventory, and maintenance. Data stays in this browser on this device. The production app opens offline after its first online visit and successful service worker installation. No sync or automatic schedules yet; home-screen manifest and icon polish belong to issue #3.
 
-## Status
+## Stack
 
-In planning. The tech stack, quick start and development commands will be added once requirements are agreed.
+Vite + React + TypeScript; IndexedDB via idb; Temporal plain calendar dates with a bundled temporal-polyfill fallback; Vitest with Testing Library and fake-indexeddb.
+
+## Commands
+
+From `lostcoin/`:
+
+- `npm install` — install dependencies.
+- `npm run dev` — development server.
+- `npm run build` — production output in `dist/`.
+- `npm run preview` — serve the production build locally.
+- `npm test` — type check source and tests, then run Vitest (build first for the build checks).
+
+From the repository root, run the full check: `sh lostcoin/test.sh`. It runs npm ci, the production build, TypeScript, and all tests.
+
+## Modules and rules
+
+- `src/domain/items.ts`: pure item validation, exact cents/count math, entry planning, and Temporal date ordering.
+- `src/storage/store.ts`: IndexedDB item upserts, append-only entries in insertion order, and transactional item/log deletion. Persisted records use field allow-lists.
+- `src/ui/App.tsx`: labelled forms, item details, log, editing, and native confirmation dialogs. Negative totals remain visible in red after confirmation.
+- `public/sw.js`: handwritten service worker; caches the HTML and its hashed local assets during installation, caches same-origin GET responses, and removes old app caches on activation. Bump the cache version when releasing.
+
+Dollar amounts are integer cents; pack/inventory amounts are integer counts. Entries are append-only and retain their original remaining-after when an item's starting amount changes. Dates are ISO YYYY-MM-DD calendar strings. Maintenance records done dates; subscriptions store a price and next charge date without a spending log.
+
+No secrets: use nicknames and amounts only. Do not put sensitive details in names or notes. No external network services, analytics, CDN assets, or remote fonts are used; the service worker only caches files from the app's own origin. Clearing browser storage removes data. Serve production over a secure origin (or localhost) for service worker support.
