@@ -1,10 +1,16 @@
 # Domain Knowledge: LostCoin
 
 ## Architecture
-- Android phone app first; a computer view (localhost is fine) is nice to have.
+- Built from scratch as an installable web app (PWA): added to the Android home screen, works offline, and the same app opens on the computer. Chosen 2026-12-21 over a native Android app because reminders come from Google Calendar, not from the app.
+- Phone and computer sync through Chris's personal Google account (no self-hosted server).
 - Works offline and syncs later (medium-high priority).
 - Google Calendar is the main reminder channel: one-way (LostCoin → calendar), on a separate "LostCoin" calendar in Chris's personal Google account.
 - Single user. No sharing for now.
+
+## Borrowed designs (ideas only, no copied code)
+- Grocy (MIT): fixed vs rolling ("dynamic regular") schedules; publishing due dates to a calendar.
+- Wallos: subscription layout, next-charge date, "remind me X days before".
+- yuchaozh/card-benefits (unlicensed, so rules only, never code): reset-date edge cases. Anchor day is kept when clamping (Jan 31 → Feb 28 → Mar 31). A period includes its start and excludes the next reset day, so a spend on the reset day belongs to the new period. A Feb 29 anchor clamps to Feb 28 in non-leap years.
 
 ## Rules
 - **No secrets:** store nicknames and amounts only, never card numbers, account numbers or logins. *Why:* it's a personal finance tracker, and a leak must expose nothing.
