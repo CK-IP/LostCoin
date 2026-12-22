@@ -16,7 +16,7 @@ android {
     defaultConfig {
         applicationId "io.github.ckip.lostcoin"
         minSdkVersion rootProject.ext.minSdkVersion
-        versionCode (System.getenv('LOSTCOIN_VERSION_CODE') ?: '1').toInteger()
+        versionCode((System.getenv('LOSTCOIN_VERSION_CODE') ?: '1').toInteger())
         versionName appVersion
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
