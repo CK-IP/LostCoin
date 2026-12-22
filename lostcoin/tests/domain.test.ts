@@ -18,6 +18,15 @@ import {
   type Kind,
 } from '../src/domain/items';
 
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 1, 12));
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 // Logs entries the way the app does: plan, then keep the entry.
 function log(item: Item, entries: Entry[], type: Entry['type'], amount: number, date = '2027-01-10', note?: string) {
   const plan = planEntry(item, entries, { type, amount, date, note });

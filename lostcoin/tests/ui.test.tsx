@@ -23,6 +23,8 @@ let fetchSpy: ReturnType<typeof vi.fn>;
 let xhrSpy: ReturnType<typeof vi.fn>;
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 11, 1, 12));
   store = await openStore(`lostcoin-ui-${Date.now()}-${n++}`);
   // criterion 17: any network use fails the test
   fetchSpy = vi.fn(() => {
@@ -40,6 +42,7 @@ afterEach(() => {
   expect(xhrSpy).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
   store.close();
+  vi.useRealTimers();
 });
 
 async function openItem(name: string) {
