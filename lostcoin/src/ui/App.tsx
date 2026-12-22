@@ -34,7 +34,7 @@ import {
   type ScheduleChoice,
 } from '../domain/items';
 import type { Settings, Store } from '../storage/store';
-import { accessExpired, finishConnect, redirectUri, silentFailedKey, startConnect } from '../calendar/google';
+import { accessExpired, disconnectKey, finishConnect, redirectUri, silentFailedKey, startConnect } from '../calendar/google';
 import { disconnectGoogle, finishDisconnect, syncCalendar, type SyncStatus } from '../calendar/sync';
 import './app.css';
 
@@ -256,7 +256,7 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
       if (active) setSettings(value);
     }).catch((e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [store]);
+  }, [store, status]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -445,6 +445,7 @@ export function App({ store, navigate: navigateProp = defaultNavigate }: { store
   const currentScreen = useRef(screen);
   currentScreen.current = screen;
   const mounted = useRef(false);
+  const endedDisconnect = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const directionId = useId();
 
@@ -461,6 +462,8 @@ export function App({ store, navigate: navigateProp = defaultNavigate }: { store
     try {
       const settings = await store.getSettings();
       if (renew && settings.connected && accessExpired(settings) && navigator.onLine && !sessionStorage.getItem(silentFailedKey)) {
+        // Check-and-set with no await between, so a second wake-up sees it.
+        sessionStorage.setItem(silentFailedKey, 'true');
         await startConnect(store, navigate, { silent: true });
         return;
       }
@@ -475,6 +478,16 @@ export function App({ store, navigate: navigateProp = defaultNavigate }: { store
     void refresh().catch((e) => { if (active) setError(e.message); });
     void (async () => {
       const result = await finishConnect(store, location.hash);
+      if (result === 'none' && sessionStorage.getItem(disconnectKey) !== null) {
+        // Back was pressed on Google: end the pending disconnect like a cancelled one.
+        sessionStorage.removeItem(disconnectKey);
+        endedDisconnect.current = true;
+        await store.saveSettings({ connected: false, accessToken: undefined, accessExpiresAt: undefined, calendarId: undefined, calendarTimeZone: undefined });
+      }
+      if (result === 'none' && endedDisconnect.current) {
+        if (active) { endedDisconnect.current = false; setNotice(couldNotDelete); }
+        return;
+      }
       if (result !== 'none') history.replaceState(null, '', location.pathname + location.search);
       if (result === 'disconnecting') {
         const { calendarDeleted } = await finishDisconnect(store);

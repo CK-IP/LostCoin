@@ -7,6 +7,7 @@ async function start() {
   try {
     const store = await openStore(undefined, {
       onBlocked: () => root.render(<main><h1>Updating LostCoin</h1><p>LostCoin is open in another tab or window. Close it to finish updating.</p></main>),
+      onClosed: () => location.reload(),
     });
     // Ask the browser not to evict saved items under storage pressure; fine if it declines.
     void navigator.storage?.persist?.().catch(() => {});

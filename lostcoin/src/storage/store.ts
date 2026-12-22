@@ -30,11 +30,11 @@ export interface Store {
 function pick<T extends object>(record: T, fields: readonly (keyof T)[]): T {
   return Object.fromEntries(fields.filter(key => record[key] !== undefined).map(key => [key, record[key]])) as T;
 }
-export async function openStore(dbName = 'lostcoin', { onBlocked }: { onBlocked?: () => void } = {}): Promise<Store> {
+export async function openStore(dbName = 'lostcoin', { onBlocked, onClosed }: { onBlocked?: () => void; onClosed?: () => void } = {}): Promise<Store> {
   const db = await openDB<Schema>(dbName, 2, {
     blocked() { onBlocked?.(); },
     // Step aside so a newer version of the app can upgrade the database.
-    blocking() { db.close(); },
+    blocking() { db.close(); onClosed?.(); },
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
         db.createObjectStore('items', { keyPath: 'id' });
