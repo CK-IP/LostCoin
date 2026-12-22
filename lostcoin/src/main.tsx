@@ -6,6 +6,8 @@ async function start() {
   const root = createRoot(document.getElementById('root')!);
   try {
     const store = await openStore();
+    // Ask the browser not to evict saved items under storage pressure; fine if it declines.
+    void navigator.storage?.persist?.().catch(() => {});
     root.render(<App store={store} />);
     if (import.meta.env.PROD && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {

@@ -11,6 +11,7 @@ import {
   kinds,
   parseAmount,
   planEntry,
+  remaining,
   sortForHome,
   summaryText,
   takesNextDue,
@@ -36,7 +37,7 @@ const kindNames: Record<Kind, string> = {
 const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
 
 type Screen = 'home' | 'add' | 'detail' | 'edit';
-type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry };
+type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
 type Logs = Record<string, Entry[]>;
 
 // A labelled field; the label text is also the form field name.
@@ -140,12 +141,14 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
   );
 }
 
+const negativeText = {
+  title: 'This takes it below zero',
+  body: 'Keep this entry and show the true negative remaining amount?',
+  button: 'Confirm',
+};
 const confirmText = {
-  negative: {
-    title: 'This takes it below zero',
-    body: 'Keep this entry and show the true negative remaining amount?',
-    button: 'Confirm',
-  },
+  negative: negativeText,
+  'negative-edit': { ...negativeText, body: 'Save this change and show the true negative remaining amount?' },
   delete: {
     title: 'Delete this item?',
     body: 'The item and its entire log will be permanently removed.',
@@ -251,6 +254,7 @@ export function App({ store }: { store: Store }) {
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
+  const directionId = useId();
 
   async function refresh() {
     const [allItems, allEntries] = await Promise.all([store.listItems(), store.listAllEntries()]);
@@ -291,20 +295,42 @@ export function App({ store }: { store: Store }) {
     else goHome();
   }
 
-  async function saveItem(item: Item) {
+  // After a successful write the screen moves on first, so a failed reload can't invite a duplicate save.
+  async function reloadAfterSave() {
+    try {
+      await refresh();
+    } catch {
+      setError('Saved, but the list could not reload. Reload the page to see it.');
+    }
+  }
+
+  async function commitItem(item: Item) {
     await store.saveItem(item);
-    await refresh();
+    setConfirm(undefined);
     if (screen === 'edit') {
       setSelected(item);
       setScreen('detail');
     } else goHome();
+    await reloadAfterSave();
+  }
+
+  async function saveItem(item: Item) {
+    // Warn when this edit is what drops the current total below zero.
+    if (screen === 'edit' && selected) {
+      const after = remaining(item, entries);
+      if (after < 0 && after < remaining(selected, entries)) {
+        setConfirm({ type: 'negative-edit', item });
+        return;
+      }
+    }
+    await commitItem(item);
   }
 
   async function commitEntry(entry: Entry) {
     await store.addEntry(entry);
-    await refresh();
     setAction(undefined);
     setConfirm(undefined);
+    await reloadAfterSave();
   }
 
   async function submitEntry(event: FormEvent<HTMLFormElement>) {
@@ -314,7 +340,11 @@ export function App({ store }: { store: Store }) {
     setBusy(true);
     setError('');
     try {
-      const amount = action === 'done' ? undefined : parseAmount(selected.kind, String(data.get('Amount')));
+      let amount = action === 'done' ? undefined : parseAmount(selected.kind, String(data.get('Amount')));
+      if (action === 'adjust' && amount !== undefined) {
+        if (amount <= 0) throw new Error('Amount must be greater than zero.');
+        if (data.get('Direction') !== 'increase') amount = -amount;
+      }
       const plan = planEntry(selected, entries, {
         type: action,
         amount,
@@ -336,11 +366,13 @@ export function App({ store }: { store: Store }) {
     try {
       if (confirm.type === 'negative') {
         await commitEntry(confirm.entry);
+      } else if (confirm.type === 'negative-edit') {
+        await commitItem(confirm.item);
       } else if (selected) {
         await store.deleteItem(selected.id);
-        await refresh();
         setConfirm(undefined);
         goHome();
+        await reloadAfterSave();
       }
     } catch (e) {
       setError((e as Error).message);
@@ -433,6 +465,15 @@ export function App({ store }: { store: Store }) {
           {action && (
             <form className="entry-form" aria-label={actionNames[action]} onSubmit={submitEntry}>
               <h2>{actionNames[action]}</h2>
+              {action === 'adjust' && (
+                <div className="field">
+                  <label htmlFor={directionId}>Direction</label>
+                  <select id={directionId} name="Direction" defaultValue="decrease">
+                    <option value="decrease">Decrease (correction)</option>
+                    <option value="increase">Increase (refund)</option>
+                  </select>
+                </div>
+              )}
               {action !== 'done' && <Field label="Amount" inputMode={isMoney(selected.kind) ? 'decimal' : 'numeric'} required />}
               <Field label="Date" type="date" required defaultValue={today()} />
               <Field label="Note" multiline />

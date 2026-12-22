@@ -3,6 +3,7 @@
 const CACHE = 'lostcoin-shell-v1';
 const base = new URL('./', self.location.href);
 const shell = new URL('index.html', base).href;
+const isAppPage = url => url.pathname === base.pathname || url.href === shell;
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
@@ -30,12 +31,13 @@ self.addEventListener('fetch', event => {
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (event.request.mode === 'navigate') {
+      const appPage = isAppPage(new URL(event.request.url));
       try {
         const page = await fetch(event.request);
-        if (page.ok) await cache.put(shell, page.clone());
+        if (appPage && page.ok) await cache.put(shell, page.clone());
         return page;
       } catch {
-        return (await cache.match(shell)) ?? Response.error();
+        return (appPage && (await cache.match(shell))) || Response.error();
       }
     }
     // Built assets have hashed names, so a cached copy never goes stale.

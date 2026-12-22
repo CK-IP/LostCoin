@@ -76,6 +76,7 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
   const item: Item = { id, kind, name: input.name.trim() };
   if (hasAmount(kind)) {
     integer(input.start, 'Starting amount');
+    if (input.start < 0) throw new Error('Starting amount cannot be negative.');
     item.start = input.start;
     if (input.expiration) item.expiration = calendarDate(input.expiration);
   }
