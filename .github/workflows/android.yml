@@ -9,6 +9,9 @@ on:
 permissions:
   contents: read
 
+env:
+  BUILD_TOOLS: 37.0.0
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -23,18 +26,19 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK parts
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;$BUILD_TOOLS"
       - name: Install, build, typecheck and test
         run: sh lostcoin/test.sh
-      - name: Copy the web app into Android
-        run: npm --prefix lostcoin run android:sync
+      - name: Copy the web app into Android (test.sh already built it)
+        run: npm --prefix lostcoin exec -- cap sync android
       - name: Build the unsigned app
         run: ./lostcoin/android/gradlew -p lostcoin/android assembleRelease
       - name: Check the unsigned app has no internet permission
         run: |
-          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump permissions lostcoin/android/app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/unsigned-permissions.txt"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump permissions lostcoin/android/app/build/outputs/apk/release/app-release-unsigned.apk > "$RUNNER_TEMP/unsigned-permissions.txt"
           if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/unsigned-permissions.txt"; then
             echo "The Android app must not request internet permission."
             exit 1
@@ -69,9 +73,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+          cache: gradle
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK parts
-        run: sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
+        run: sdkmanager "platforms;android-37.0" "build-tools;$BUILD_TOOLS"
       - name: Install dependencies
         run: npm --prefix lostcoin ci --no-audit --no-fund
       - name: Build and copy the web app into Android
@@ -92,7 +97,7 @@ jobs:
         run: ./lostcoin/android/gradlew -p lostcoin/android assembleRelease
       - name: Check the signed app has no internet permission
         run: |
-          "$ANDROID_HOME/build-tools/37.0.0/aapt2" dump permissions lostcoin/android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/signed-permissions.txt"
+          "$ANDROID_HOME/build-tools/$BUILD_TOOLS/aapt2" dump permissions lostcoin/android/app/build/outputs/apk/release/app-release.apk > "$RUNNER_TEMP/signed-permissions.txt"
           if grep -Fq 'android.permission.INTERNET' "$RUNNER_TEMP/signed-permissions.txt"; then
             echo "The Android app must not request internet permission."
             exit 1

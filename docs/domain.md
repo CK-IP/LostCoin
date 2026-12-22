@@ -42,7 +42,7 @@
 - Anniversary-based yearly credits must not reset on Jan 1.
 - "Twice a year" means two half-year periods, not once every two years.
 - Pending phone notifications must be replaced after every change, or reminders go stale.
-- Offline spends must not be lost or counted twice when syncing.
+- If sync comes back: offline spends must not be lost or counted twice when syncing.
 
 ## Terminology
 | Term | Meaning |
