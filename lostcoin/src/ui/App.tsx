@@ -1,3 +1,4 @@
+import { Settings as SettingsIcon, SquareArrowLeft, Repeat2, PlayingCardsFan, Scale, SquarePen, Blocks, Engine, Folder } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import {
   allowedActions,
@@ -17,7 +18,8 @@ import {
   parseAmount,
   planEntry,
   remaining,
-  REMINDER_DAYS,
+  REMINDER_OPTIONS,
+  normalizeReminders,
   repeatOptions,
   scheduleFromChoice,
   sortForHome,
@@ -47,9 +49,9 @@ const kindNames: Record<Kind, string> = {
   inventory: 'Inventory',
   maintenance: 'Maintenance',
 };
-const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
+const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Edit', done: 'Mark done' };
 
-type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings';
+type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings' | 'folder' | 'edit-group';
 type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
 type Logs = Record<string, Entry[]>;
 
@@ -86,7 +88,7 @@ function SelectField({ label, value, options, onChange }: {
   </div>;
 }
 
-function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminders: boolean; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
+function ItemForm({ item, groups, reminders, onSave, onCancel }: { item?: Item; groups: string[]; reminders: boolean; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
   const [kind, setKind] = useState<Kind>(item?.kind ?? 'credit');
   const [choice, setChoice] = useState<ScheduleChoice>(() => choiceFromSchedule(item));
   const choose = (change: Partial<ScheduleChoice>) => setChoice((current) => ({ ...current, ...change }));
@@ -98,6 +100,8 @@ function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminder
   const [busy, setBusy] = useState(false);
   const kindId = useId();
   const remindersId = useId();
+  const groupsId = useId();
+  const [chosenReminders, setChosenReminders] = useState(() => normalizeReminders(item?.reminders ?? []));
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -108,10 +112,11 @@ function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminder
     const optional = (key: string) => text(key) || undefined;
     setBusy(true);
     try {
-      const values: Omit<Item, 'id'> = { kind, name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
-      if (reminders) values.reminders = data.getAll('reminders').map(Number);
+      const group = text('Group').trim();
+      const values: Omit<Item, 'id'> = { kind, group: groups.find(existing => groupKey(existing) === groupKey(group)) ?? group, name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
+      if (reminders) values.reminders = chosenReminders;
       if (hasAmount(kind)) {
-        values.start = parseAmount(kind, text('Starting amount'));
+        values.start = parseAmount(kind, text('Amount'));
         values.expiration = optional('Expiration');
       }
       if (usesUnit(kind)) values.unitLabel = text('Unit');
@@ -137,11 +142,11 @@ function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminder
 
   const inputMode = isMoney(kind) ? 'decimal' : 'numeric';
   return (
-    <form onSubmit={submit} aria-label={item ? 'Edit item' : 'Add item'}>
+    <form onSubmit={submit} aria-label={item ? 'Edit item' : 'New Coin'}>
       <p className="hint">Required: name, plus amount and unit or subscription details where shown.</p>
       <div className="field">
-        <label htmlFor={kindId}>Kind</label>
-        <select id={kindId} name="Kind" value={kind} disabled={!!item} onChange={(e) => {
+        <label htmlFor={kindId}>Type</label>
+        <select id={kindId} name="Type" value={kind} disabled={!!item} onChange={(e) => {
           const next = e.target.value as Kind;
           setKind(next);
           choose({ repeat: repeatOptions(next)[0] });
@@ -153,11 +158,13 @@ function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminder
           ))}
         </select>
       </div>
+      <Field label="Group" list={groupsId} defaultValue={item?.group} />
+      <datalist id={groupsId}>{groups.map(group => <option key={group} value={group} />)}</datalist>
       <Field label="Name" required defaultValue={item?.name} />
       {hasAmount(kind) && (
         <Field
           key={`start-${kind}`}
-          label="Starting amount"
+          label="Amount"
           inputMode={inputMode}
           required
           defaultValue={amountInputText(kind, item?.start)}
@@ -214,13 +221,18 @@ function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminder
       {hasAmount(kind) && <Field label="Expiration" type="date" defaultValue={item?.expiration} />}
       {showsNextDue && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
       {reminders && <fieldset className="reminders">
-        <legend>Reminders</legend>
-        {REMINDER_DAYS.map(day => (
-          <div className="checkbox-field" key={day}>
-            <input id={`${remindersId}-${day}`} type="checkbox" name="reminders" value={day} defaultChecked={item?.reminders?.includes(day) ?? false} />
-            <label htmlFor={`${remindersId}-${day}`}>{day} {day === 1 ? 'day' : 'days'} before</label>
-          </div>
-        ))}
+        <legend className="visually-hidden">Reminders</legend>
+        <details>
+          <summary>Reminders: {chosenReminders.length ? chosenReminders.map(reminderLabel).join(', ') : 'none'}</summary>
+          {REMINDER_OPTIONS.map(day => (
+            <div className="checkbox-field" key={day}>
+              <input id={`${remindersId}-${day}`} type="checkbox" name="reminders" value={day}
+                checked={chosenReminders.includes(day)} onChange={event => setChosenReminders(current =>
+                  normalizeReminders(event.target.checked ? [...current, day] : current.filter(value => value !== day)))} />
+              <label htmlFor={`${remindersId}-${day}`}>{reminderLabel(day)} before</label>
+            </div>
+          ))}
+        </details>
       </fieldset>}
       <Field label="Notes" multiline defaultValue={item?.notes} />
       {error && (
@@ -335,10 +347,10 @@ function Confirmation({ type, busy, onConfirm, onClose }: { type: Confirm['type'
       <h1 id={id}>{text.title}</h1>
       <p>{text.body}</p>
       <div className="actions">
-        <button autoFocus className="secondary" disabled={busy} onClick={() => ref.current?.close()}>
+        <button type="button" autoFocus className="secondary" disabled={busy} onClick={() => ref.current?.close()}>
           Cancel
         </button>
-        <button disabled={busy} onClick={onConfirm}>
+        <button type="button" disabled={busy} onClick={onConfirm}>
           {text.button}
         </button>
       </div>
@@ -346,33 +358,58 @@ function Confirmation({ type, busy, onConfirm, onClose }: { type: Confirm['type'
   );
 }
 
-function HomeList({ items, logs, loaded, onOpen }: { items: Item[]; logs: Logs; loaded: boolean; onOpen: (item: Item) => void }) {
+const groupKey = (group?: string) => group?.trim().toLowerCase() ?? '';
+const reminderLabel = (day: number | 'month') => day === 'month' ? '1 month' : `${day} ${day === 1 ? 'day' : 'days'}`;
+const typeIcons = { credit: Repeat2, pack: PlayingCardsFan, balance: Scale, subscription: SquarePen, inventory: Blocks, maintenance: Engine };
+
+function ItemCard({ item, log, onOpen }: { item: Item; log: Entry[]; onOpen: (item: Item) => void }) {
+  const Icon = typeIcons[item.kind];
+  return <button type="button" className="item" data-expired={isExpired(item) ? 'true' : undefined} onClick={() => onOpen(item)}>
+    <Icon aria-hidden="true" />
+    <strong>{item.name}</strong>
+    <span data-negative={isNegative(item, log) ? 'true' : undefined}>{summaryText(item, log)}</span>
+    <small>{statusText(item, log)}</small>
+  </button>;
+}
+
+function HomeList({ items, logs, loaded, onOpen, onFolder }: { items: Item[]; logs: Logs; loaded: boolean; onOpen: (item: Item) => void; onFolder?: (group: string) => void }) {
   if (!loaded) return <p>Opening your items…</p>;
-  if (items.length === 0) {
-    return (
-      <section className="empty">
-        <h2>Keep track of the things you have.</h2>
-        <p>Add a credit, class pack, gift balance, subscription, supplies, or a task to maintain.</p>
-      </section>
-    );
-  }
-  return (
-    <ul className="items" role="list">
-      {sortForHome(items, logs).map((item) => {
-        const log = logs[item.id] ?? [];
-        return (
-          <li key={item.id}>
-            <button className="item" data-expired={isExpired(item) ? 'true' : undefined} onClick={() => onOpen(item)}>
-              <span className="eyebrow">{kindNames[item.kind]}</span>
-              <strong>{item.name}</strong>
-              <span data-negative={isNegative(item, log) ? 'true' : undefined}>{summaryText(item, log)}</span>
-              <small>{statusText(item, log)}</small>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
-  );
+  if (items.length === 0) return <section className="empty">
+    <h2>Keep track of the things you have.</h2>
+    <p>Add a credit, class pack, gift balance, subscription, supplies, or a task to maintain.</p>
+  </section>;
+  const sorted = sortForHome(items, logs);
+  const seen = new Set<string>();
+  return <ul className="items" role="list">{sorted.map(item => {
+    const key = groupKey(item.group);
+    const members = key && onFolder ? sorted.filter(member => groupKey(member.group) === key) : [];
+    if (members.length >= 2) {
+      if (seen.has(key)) return null;
+      seen.add(key);
+      const status = statusText(item, logs[item.id] ?? []);
+      return <li key={`group-${key}`}><button type="button" className="item" onClick={() => onFolder?.(item.group!.trim())}>
+        <Folder aria-hidden="true" /><strong>{item.group!.trim()}</strong><span>{members.length} items</span>
+        <small>{item.name} {status.charAt(0).toLowerCase() + status.slice(1)}</small>
+      </button></li>;
+    }
+    return <li key={item.id}><ItemCard item={item} log={logs[item.id] ?? []} onOpen={onOpen} /></li>;
+  })}</ul>;
+}
+
+function GroupForm({ group, onSave }: { group: string; onSave: (name: string) => Promise<void> }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return <form aria-label="Edit group" onSubmit={async event => {
+    event.preventDefault();
+    if (busy) return;
+    const name = String(new FormData(event.currentTarget).get('Group name') ?? '');
+    setBusy(true);
+    try { await onSave(name); } catch (error) { setError((error as Error).message); } finally { setBusy(false); }
+  }}>
+    <Field label="Group name" defaultValue={group} />
+    {error && <p role="alert">{error}</p>}
+    <button type="submit" disabled={busy}>Save</button>
+  </form>;
 }
 
 function LogTable({ item, entries }: { item: Item; entries: Entry[] }) {
@@ -414,6 +451,7 @@ export function App({ store, native }: { store: Store; native?: Native }) {
   const [logs, setLogs] = useState<Logs>({});
   const [screen, setScreen] = useState<Screen>('home');
   const [selected, setSelected] = useState<Item>();
+  const [folder, setFolder] = useState<string>();
   const [action, setAction] = useState<EntryType>();
   const [confirm, setConfirm] = useState<Confirm>();
   const [error, setError] = useState('');
@@ -478,9 +516,11 @@ export function App({ store, native }: { store: Store; native?: Native }) {
   }, [store, native]);
 
   const titles: Record<Screen, string> = {
-    home: 'What’s left',
+    home: 'LostCoin',
+    folder: folder ?? 'Group',
+    'edit-group': 'Edit group',
     settings: 'Settings',
-    add: 'Add item',
+    add: 'New Coin',
     edit: 'Edit item',
     detail: selected?.name ?? 'Item',
   };
@@ -490,18 +530,26 @@ export function App({ store, native }: { store: Store; native?: Native }) {
     document.title = `${title} | LostCoin`;
   }, [title]);
 
+  const groups = [...new Map(items.filter(item => groupKey(item.group)).map(item => [groupKey(item.group), item.group!.trim()])).values()];
+  const members = items.filter(item => groupKey(item.group) === groupKey(folder));
   const entries = selected ? logs[selected.id] ?? [] : [];
 
   function goHome() {
     setScreen('home');
     setSelected(undefined);
+    setFolder(undefined);
     setAction(undefined);
     setError('');
   }
 
   function goBack() {
     if (screen === 'edit') setScreen('detail');
-    else goHome();
+    else if (screen === 'edit-group' || (screen === 'detail' && folder)) {
+      setScreen('folder');
+      setAction(undefined);
+      setSelected(undefined);
+      setError('');
+    } else goHome();
   }
 
   // Phone Back closes an open confirmation or entry form first, then goes back; on home it leaves the app.
@@ -618,14 +666,12 @@ export function App({ store, native }: { store: Store; native?: Native }) {
         <span className="brand"><img className="brand-coin" src={coinUrl} alt="" width="28" height="28" /> LostCoin</span>
         <span className="local">Saved on this device</span>
       </header>
-      {screen !== 'home' && (
-        <button className="secondary back" onClick={goBack}>
-          Back
-        </button>
-      )}
-      <h1 ref={heading} tabIndex={-1}>
-        {title}
-      </h1>
+      {screen !== 'home' && <div className="screen-nav">
+        <button type="button" className="secondary icon-button" aria-label="Back" onClick={goBack}><SquareArrowLeft aria-hidden="true" /></button>
+        {screen === 'detail' && <button type="button" className="secondary icon-button" aria-label="Edit item" onClick={() => { setAction(undefined); setScreen('edit'); }}><SettingsIcon aria-hidden="true" /></button>}
+        {screen === 'folder' && <button type="button" className="secondary icon-button" aria-label="Edit group" onClick={() => setScreen('edit-group')}><SettingsIcon aria-hidden="true" /></button>}
+      </div>}
+      <h1 className={screen === 'home' ? 'visually-hidden' : undefined} ref={heading} tabIndex={-1}>{title}</h1>
       {error && <p role="alert">{error}</p>}
       {reminderError && <p role="alert">{reminderError}</p>}
       {screen === 'home' && permission && permission !== 'granted' && items.some(item => item.reminders?.length) && (
@@ -634,15 +680,15 @@ export function App({ store, native }: { store: Store; native?: Native }) {
 
       {screen === 'home' && (
         <>
-          <p className="intro">A little less to keep in your head.</p>
           <div className="actions">
-            <button onClick={() => setScreen('add')}>Add item</button>
-            {native && <button className="secondary" onClick={() => setScreen('settings')}>Settings</button>}
+            <button type="button" onClick={() => setScreen('add')}>New Coin</button>
+            {native && <button type="button" className="secondary icon-button" aria-label="Settings" onClick={() => setScreen('settings')}><SettingsIcon aria-hidden="true" /></button>}
           </div>
           <HomeList
             items={items}
             logs={logs}
             loaded={loaded}
+            onFolder={group => { setFolder(group); setScreen('folder'); }}
             onOpen={(item) => {
               setSelected(item);
               setScreen('detail');
@@ -651,10 +697,21 @@ export function App({ store, native }: { store: Store; native?: Native }) {
         </>
       )}
 
+      {screen === 'folder' && <HomeList items={members} logs={logs} loaded={loaded} onOpen={item => { setSelected(item); setScreen('detail'); }} />}
+      {screen === 'edit-group' && folder && <GroupForm group={folder} onSave={async name => {
+        const trimmed = name.trim();
+        const existing = items.find(item => groupKey(item.group) !== groupKey(folder) && groupKey(item.group) === groupKey(trimmed));
+        const renamed = existing?.group?.trim() ?? trimmed;
+        for (const member of members) await store.saveItem(updateItem(member, { group: renamed }));
+        setFolder(renamed || undefined);
+        setScreen(renamed ? 'folder' : 'home');
+        await reloadAfterSave();
+      }} />}
+
       {screen === 'settings' && native && <SettingsForm store={store} native={native} resumed={resumed} onSave={updateAlerts} />}
 
       {(screen === 'add' || screen === 'edit') && (
-        <ItemForm reminders={!!native} key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
+        <ItemForm groups={groups} reminders={!!native} key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
       )}
 
       {screen === 'detail' && selected && (
@@ -679,6 +736,8 @@ export function App({ store, native }: { store: Store; native?: Native }) {
           <div className="actions">
             {allowedActions(selected.kind).map((type) => (
               <button
+                type="button"
+                className={type === 'adjust' ? 'secondary' : undefined}
                 key={type}
                 onClick={() => {
                   setAction(type);
@@ -719,16 +778,7 @@ export function App({ store, native }: { store: Store; native?: Native }) {
           )}
 
           <div className="actions footer-actions">
-            <button
-              className="secondary"
-              onClick={() => {
-                setAction(undefined);
-                setScreen('edit');
-              }}
-            >
-              Edit item
-            </button>
-            <button className="danger" onClick={() => setConfirm({ type: 'delete' })}>
+            <button type="button" className="danger" onClick={() => setConfirm({ type: 'delete' })}>
               Delete item
             </button>
           </div>

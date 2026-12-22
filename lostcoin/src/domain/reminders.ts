@@ -1,9 +1,9 @@
 import {
   dueDate, effectiveSchedule, formatRemaining, hasAmount, isExpired,
-  occurrence, occurrenceIndex, remaining, REMINDER_DAYS, Temporal, type Entry, type Item,
+  occurrence, occurrenceIndex, remaining, REMINDER_OPTIONS, normalizeReminders, reminderRank, Temporal, type Reminder, type Entry, type Item,
 } from './items';
 
-export { REMINDER_DAYS };
+export { REMINDER_OPTIONS };
 
 export const MAX_ALERTS = 400;
 
@@ -14,7 +14,7 @@ export interface PlannedAlert {
   body: string;
   itemId: string;
   date: string;
-  daysBefore: number;
+  daysBefore: Reminder;
 }
 
 export function plannedAlerts(
@@ -27,16 +27,16 @@ export function plannedAlerts(
     if (!item.reminders?.length) continue;
     for (const { date, title } of dueDates(item, entries, today)) {
       const day = Temporal.PlainDate.from(date);
-      for (const daysBefore of item.reminders) {
-        const at = day.subtract({ days: daysBefore })
+      for (const daysBefore of normalizeReminders(item.reminders)) {
+        const at = day.subtract(daysBefore === 'month' ? { months: 1 } : { days: daysBefore }, { overflow: 'constrain' })
           .toZonedDateTime({ timeZone, plainTime: alertTime }).epochMilliseconds;
         if (at <= now) continue;
         alerts.push({ at, title, itemId: item.id, date, daysBefore,
-          body: `${daysBefore === 1 ? 'Tomorrow' : `In ${daysBefore} days`} (${date})` });
+          body: `${daysBefore === 'month' ? 'In 1 month' : daysBefore === 1 ? 'Tomorrow' : `In ${daysBefore} days`} (${date})` });
       }
     }
   }
-  const sorted = alerts.sort((a, b) => a.at - b.at || a.itemId.localeCompare(b.itemId) || a.daysBefore - b.daysBefore || a.date.localeCompare(b.date))
+  const sorted = alerts.sort((a, b) => a.at - b.at || a.itemId.localeCompare(b.itemId) || reminderRank(a.daysBefore) - reminderRank(b.daysBefore) || a.date.localeCompare(b.date))
     .slice(0, limit);
   // Each alert keeps the same id in every plan; a clash is settled by walking to the next free id in key order.
   const withKey = sorted.map((alert) => ({ alert, key: `${alert.itemId}|${alert.date}|${alert.daysBefore}` }));

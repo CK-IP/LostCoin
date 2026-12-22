@@ -2,7 +2,7 @@
 
 ## Architecture
 - An Android app (Capacitor wrapper around the same web app), chosen 2026-12-22 so the phone can show reminders at an exact time.
-- Reminders are phone notifications scheduled by the app, at the alert time, days before each due date.
+- Reminders are phone notifications scheduled by the app, at the alert time, 1, 3, 7 or 14 days, or 1 month before each due date. A month uses the same date in the previous calendar month, constrained to its last day.
 - No Google Calendar, no Google sign-in; the app has no internet permission.
 - Android's own backup may copy the items to the owner's Google account (switched in the phone's Settings).
 - Phone and computer sync is not planned for now; the earlier Google-account sync idea is on hold.
@@ -48,14 +48,15 @@
 | Term | Meaning |
 |---|---|
 | item | One thing being tracked |
+| group | Optional folder name; trimmed and matched case-insensitively |
 | kind | recurring credit, pack, balance, subscription, inventory, maintenance |
 | unit | dollars, classes, passes, filters, or none |
 | spend | Log entry that takes some away |
 | replenish | Log entry that puts some back (top-up, bought more) |
-| adjust | Correction or refund entry |
+| adjust | Correction or refund entry, shown as "Edit" |
 | fixed schedule | Set occurrences from an anchor; credits reset, tasks/replacements stay due until covered |
 | rolling schedule | Next date counts from the latest spend (inventory) or done (maintenance) |
 | reset | Amount refills to full; unused is lost |
 | expiration | Optional final date; whatever is left is gone |
 | due | The next reset, expiration, charge or replacement, whichever comes first |
-| reminder | Phone notification a chosen number of days before a due date, at the alert time |
+| reminder | Phone notification 1, 3, 7 or 14 days, or 1 month before a due date, at the alert time |

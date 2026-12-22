@@ -4,8 +4,18 @@ import { Temporal as PolyfillTemporal } from 'temporal-polyfill';
 export const Temporal =
   (globalThis as typeof globalThis & { Temporal?: typeof PolyfillTemporal }).Temporal ?? PolyfillTemporal;
 
-// Reminder choices: days before the due date.
-export const REMINDER_DAYS = [1, 3, 7, 14, 28] as const;
+// Reminder choices: calendar days or one constrained calendar month before the due date.
+export const REMINDER_OPTIONS = [1, 3, 7, 14, 'month'] as const;
+export type Reminder = (typeof REMINDER_OPTIONS)[number];
+export const reminderRank = (reminder: Reminder): number => reminder === 'month' ? 31 : reminder;
+// Older phone records used 28 days for the month choice.
+export function normalizeReminders(values: readonly (number | string)[]): Reminder[] {
+  const normalized = values.map(value => value === 28 ? 'month' : value);
+  if (normalized.some(value => !(REMINDER_OPTIONS as readonly unknown[]).includes(value))) {
+    throw new Error('Choose reminders from 1, 3, 7, 14 days or 1 month.');
+  }
+  return [...new Set(normalized as Reminder[])].sort((a, b) => reminderRank(a) - reminderRank(b));
+}
 
 export const kinds = ['credit', 'pack', 'balance', 'subscription', 'inventory', 'maintenance'] as const;
 export type Kind = (typeof kinds)[number];
@@ -22,6 +32,7 @@ export interface Item {
   id: string;
   kind: Kind;
   name: string;
+  group?: string;
   start?: number; // cents for money kinds, a whole count for pack/inventory
   unitLabel?: string;
   price?: number; // cents (subscription)
@@ -30,7 +41,7 @@ export interface Item {
   nextDue?: string;
   notes?: string;
   schedule?: Schedule;
-  reminders?: number[];
+  reminders?: (number | 'month')[]; // Saving validates numbers and migrates legacy phone records.
 }
 
 export interface Entry {
@@ -44,7 +55,7 @@ export interface Entry {
 }
 
 // Only these fields are ever stored (no card numbers, accounts or logins).
-export const ITEM_FIELDS = ['id', 'kind', 'name', 'start', 'unitLabel', 'price', 'nextChargeDate', 'expiration', 'nextDue', 'notes', 'schedule', 'reminders'] as const;
+export const ITEM_FIELDS = ['id', 'kind', 'name', 'group', 'start', 'unitLabel', 'price', 'nextChargeDate', 'expiration', 'nextDue', 'notes', 'schedule', 'reminders'] as const;
 export const ENTRY_FIELDS = ['id', 'itemId', 'type', 'amount', 'date', 'note', 'remainingAfter'] as const;
 
 // What each kind has. Forms and validation both read from this table.
@@ -200,11 +211,11 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
   if (input.nextDue && !takesNextDue(kind)) throw new Error('Use the next charge date for subscriptions.');
 
   const item: Item = { id, kind, name: input.name.trim() };
+  if (input.group?.trim()) item.group = input.group.trim();
   if (input.reminders !== undefined) {
-    if (!Array.isArray(input.reminders) || input.reminders.some(day =>
-      !(REMINDER_DAYS as readonly number[]).includes(day)
-    )) throw new Error('Choose reminder days from 1, 3, 7, 14 or 28.');
-    if (input.reminders.length) item.reminders = [...new Set(input.reminders)].sort((a, b) => a - b);
+    if (!Array.isArray(input.reminders)) throw new Error('Choose reminders from 1, 3, 7, 14 days or 1 month.');
+    const reminders = normalizeReminders(input.reminders);
+    if (reminders.length) item.reminders = reminders;
   }
   if (hasAmount(kind)) {
     integer(input.start, 'Starting amount');

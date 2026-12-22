@@ -28,9 +28,9 @@ const writeAndroid = (folder, file, content) => {
   mkdirSync(directory, { recursive: true });
   writeFileSync(new URL(file, directory), content);
 };
-// Fit the entire coin inside the adaptive icon's central 66% safe zone.
+// Extend the coin beyond the launcher's visible 72-unit circle (outer radius about 38).
 const foreground = `<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
-  <svg x="19" y="19" width="70" height="70" viewBox="0 0 128 128">
+  <svg x="13.5" y="13.5" width="81" height="81" viewBox="0 0 128 128">
     ${drawing('coin.svg').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')}
   </svg>
 </svg>`;
