@@ -1,7 +1,10 @@
 import { useEffect, useId, useRef, useState, type FormEvent, type InputHTMLAttributes } from 'react';
 import {
   allowedActions,
+  allowsRolling,
   amountInputText,
+  canRepeat,
+  choiceFromSchedule,
   createItem,
   isExpired,
   statusText,
@@ -13,17 +16,20 @@ import {
   parseAmount,
   planEntry,
   remaining,
+  repeatOptions,
+  scheduleFromChoice,
   sortForHome,
   summaryText,
-  takesNextDue,
   today,
   updateItem,
+  usesManualDue,
   usesUnit,
   type Entry,
   type EntryType,
   type Item,
   type Kind,
   type Schedule,
+  type ScheduleChoice,
 } from '../domain/items';
 import type { Store } from '../storage/store';
 import './app.css';
@@ -57,19 +63,6 @@ function Field({ label, multiline, ...props }: InputHTMLAttributes<HTMLInputElem
   );
 }
 
-type Repeat = 'none' | 'monthly' | 'quarterly' | 'twice-a-year' | 'yearly' | 'custom';
-const repeatMonths: Partial<Record<Repeat, number>> = { monthly: 1, quarterly: 3, 'twice-a-year': 6, yearly: 12 };
-
-function initialRepeat(item?: Item): Repeat {
-  const schedule = item?.schedule;
-  if (!schedule) return item?.kind === 'subscription' ? 'monthly' : 'none';
-  if (schedule.unit === 'months') {
-    const preset = (Object.keys(repeatMonths) as Repeat[]).find((key) => repeatMonths[key] === schedule.every);
-    if (preset && (schedule.type === 'rolling' || item?.kind === 'subscription' || preset === 'yearly' || schedule.anchor === '2000-01-01')) return preset;
-  }
-  return 'custom';
-}
-
 function SelectField({ label, value, options, onChange }: {
   label: string; value: string; options: readonly string[]; onChange: (value: string) => void;
 }) {
@@ -84,13 +77,12 @@ function SelectField({ label, value, options, onChange }: {
 
 function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
   const [kind, setKind] = useState<Kind>(item?.kind ?? 'credit');
-  const [repeat, setRepeat] = useState<Repeat>(() => initialRepeat(item));
-  const [countsFrom, setCountsFrom] = useState<Schedule['type']>(item?.schedule?.type ?? 'fixed');
-  const [yearlyReset, setYearlyReset] = useState(item?.schedule?.anchor && item.schedule.anchor !== '2000-01-01' ? 'anniversary' : 'calendar');
-  const [interval, setInterval] = useState<Schedule['unit']>(item?.schedule?.unit ?? 'months');
-  const canRepeat = kind !== 'pack' && kind !== 'balance';
-  const repeats = canRepeat && repeat !== 'none';
-  const rolling = (kind === 'inventory' || kind === 'maintenance') && countsFrom === 'rolling';
+  const [choice, setChoice] = useState<ScheduleChoice>(() => choiceFromSchedule(item));
+  const choose = (change: Partial<ScheduleChoice>) => setChoice((current) => ({ ...current, ...change }));
+  const repeats = canRepeat(kind) && choice.repeat !== 'none';
+  const rolling = repeats && allowsRolling(kind) && choice.rolling;
+  const anchorFromUser = repeats && !rolling && kind !== 'subscription'; // subscriptions anchor on their charge date
+  const showsNextDue = usesManualDue(kind, repeats ? { type: rolling ? 'rolling' : 'fixed' } : undefined);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const kindId = useId();
@@ -114,21 +106,12 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
         values.price = parseAmount(kind, text('Price'));
         values.nextChargeDate = text('Next charge date');
       }
-      if (repeats) {
-        values.schedule = {
-          type: rolling ? 'rolling' : 'fixed',
-          every: repeat === 'custom' ? Number(text('Every')) : repeatMonths[repeat]!,
-          unit: repeat === 'custom' ? interval : 'months',
-        };
-        if (!rolling) {
-          let anchor = '2000-01-01';
-          if (repeat === 'yearly' && yearlyReset === 'anniversary') anchor = text('Anniversary date');
-          if (repeat === 'custom') anchor = text('Starts on');
-          if (kind === 'subscription') anchor = values.nextChargeDate!;
-          values.schedule.anchor = anchor;
-        }
-      }
-      if (takesNextDue(kind) && (!repeats || rolling)) values.nextDue = optional('Next due');
+      values.schedule = scheduleFromChoice(
+        kind,
+        { ...choice, every: Number(text('Every')), anniversary: text('Anniversary date'), startsOn: text('Starts on') },
+        values.nextChargeDate,
+      );
+      if (showsNextDue) values.nextDue = optional('Next due');
       await onSave(item ? updateItem(item, values) : createItem(values));
     } catch (e) {
       setError((e as Error).message);
@@ -147,7 +130,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
         <select id={kindId} name="Kind" value={kind} disabled={!!item} onChange={(e) => {
           const next = e.target.value as Kind;
           setKind(next);
-          setRepeat(next === 'subscription' ? 'monthly' : 'none');
+          choose({ repeat: repeatOptions(next)[0] });
         }}>
           {kinds.map((k) => (
             <option key={k} value={k}>
@@ -173,22 +156,49 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
           <Field label="Next charge date" type="date" required defaultValue={item?.nextChargeDate} />
         </>
       )}
-      {canRepeat && <SelectField label="Repeats" value={repeat} options={kind === 'subscription'
-        ? ['monthly', 'quarterly', 'twice-a-year', 'yearly', 'custom']
-        : ['none', 'monthly', 'quarterly', 'twice-a-year', 'yearly', 'custom']} onChange={(value) => setRepeat(value as Repeat)} />}
-      {repeats && (kind === 'inventory' || kind === 'maintenance') &&
-        <SelectField label="Counts from" value={countsFrom} options={['fixed', 'rolling']} onChange={(value) => setCountsFrom(value as Schedule['type'])} />}
-      {repeats && repeat === 'yearly' && !rolling && kind !== 'subscription' && <>
-        <SelectField label="Yearly reset" value={yearlyReset} options={['calendar', 'anniversary']} onChange={setYearlyReset} />
-        {yearlyReset === 'anniversary' && <Field label="Anniversary date" type="date" required defaultValue={item?.schedule?.anchor} />}
-      </>}
-      {repeats && repeat === 'custom' && <>
-        <Field label="Every" type="number" min={1} step={1} required defaultValue={item?.schedule?.every ?? 1} />
-        <SelectField label="Interval" value={interval} options={['days', 'weeks', 'months']} onChange={(value) => setInterval(value as Schedule['unit'])} />
-        {!rolling && kind !== 'subscription' && <Field label="Starts on" type="date" required defaultValue={item?.schedule?.anchor} />}
-      </>}
+      {canRepeat(kind) && (
+        <SelectField
+          label="Repeats"
+          value={choice.repeat}
+          options={repeatOptions(kind)}
+          onChange={(value) => choose({ repeat: value as ScheduleChoice['repeat'] })}
+        />
+      )}
+      {repeats && allowsRolling(kind) && (
+        <SelectField
+          label="Counts from"
+          value={choice.rolling ? 'rolling' : 'fixed'}
+          options={['fixed', 'rolling']}
+          onChange={(value) => choose({ rolling: value === 'rolling' })}
+        />
+      )}
+      {anchorFromUser && choice.repeat === 'yearly' && (
+        <>
+          <SelectField
+            label="Yearly reset"
+            value={choice.yearlyReset}
+            options={['calendar', 'anniversary']}
+            onChange={(value) => choose({ yearlyReset: value as ScheduleChoice['yearlyReset'] })}
+          />
+          {choice.yearlyReset === 'anniversary' && (
+            <Field label="Anniversary date" type="date" required defaultValue={choice.anniversary} />
+          )}
+        </>
+      )}
+      {repeats && choice.repeat === 'custom' && (
+        <>
+          <Field label="Every" type="number" min={1} step={1} required defaultValue={choice.every ?? 1} />
+          <SelectField
+            label="Interval"
+            value={choice.interval}
+            options={['days', 'weeks', 'months']}
+            onChange={(value) => choose({ interval: value as Schedule['unit'] })}
+          />
+          {anchorFromUser && <Field label="Starts on" type="date" required defaultValue={choice.startsOn} />}
+        </>
+      )}
       {hasAmount(kind) && <Field label="Expiration" type="date" defaultValue={item?.expiration} />}
-      {takesNextDue(kind) && (!repeats || rolling) && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
+      {showsNextDue && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
       <Field label="Notes" multiline defaultValue={item?.notes} />
       {error && (
         <p role="alert" tabIndex={-1} ref={errorRef}>
@@ -257,7 +267,7 @@ function HomeList({ items, logs, loaded, onOpen }: { items: Item[]; logs: Logs; 
   }
   return (
     <ul className="items" role="list">
-      {sortForHome(items, logs, today()).map((item) => {
+      {sortForHome(items, logs).map((item) => {
         const log = logs[item.id] ?? [];
         return (
           <li key={item.id}>

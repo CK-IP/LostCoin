@@ -49,19 +49,89 @@ interface KindRules {
   money: boolean; // amounts are dollars (cents) rather than counts
   unit: boolean; // needs a unit label such as "classes"
   nextDue: boolean; // may have a manually entered next due date
+  // none: never repeats; fixed: fixed dates only; any: fixed or rolling (and can be overdue);
+  // required: always repeats on fixed dates (defaults to monthly)
+  repeat: 'none' | 'fixed' | 'any' | 'required';
 }
 const RULES: Record<Kind, KindRules> = {
-  credit: { amount: true, money: true, unit: false, nextDue: true },
-  pack: { amount: true, money: false, unit: true, nextDue: true },
-  balance: { amount: true, money: true, unit: false, nextDue: true },
-  subscription: { amount: false, money: true, unit: false, nextDue: false },
-  inventory: { amount: true, money: false, unit: true, nextDue: true },
-  maintenance: { amount: false, money: false, unit: false, nextDue: true },
+  credit: { amount: true, money: true, unit: false, nextDue: true, repeat: 'fixed' },
+  pack: { amount: true, money: false, unit: true, nextDue: true, repeat: 'none' },
+  balance: { amount: true, money: true, unit: false, nextDue: true, repeat: 'none' },
+  subscription: { amount: false, money: true, unit: false, nextDue: false, repeat: 'required' },
+  inventory: { amount: true, money: false, unit: true, nextDue: true, repeat: 'any' },
+  maintenance: { amount: false, money: false, unit: false, nextDue: true, repeat: 'any' },
 };
 export const hasAmount = (kind: Kind) => RULES[kind].amount;
 export const isMoney = (kind: Kind) => RULES[kind].money;
 export const usesUnit = (kind: Kind) => RULES[kind].unit;
 export const takesNextDue = (kind: Kind) => RULES[kind].nextDue;
+export const canRepeat = (kind: Kind) => RULES[kind].repeat !== 'none';
+export const mustRepeat = (kind: Kind) => RULES[kind].repeat === 'required';
+export const allowsRolling = (kind: Kind) => RULES[kind].repeat === 'any'; // these kinds can also be overdue
+// Where the entry log moves a due date forward: a "done" for maintenance, a spend (one used up) for inventory.
+const DUE_ENTRY: Partial<Record<Kind, EntryType>> = { maintenance: 'done', inventory: 'spend' };
+
+// Schedule presets shown on the form. Calendar presets are anchored on this Jan 1.
+export const CALENDAR_ANCHOR = '2000-01-01';
+export type Repeat = 'none' | 'monthly' | 'quarterly' | 'twice-a-year' | 'yearly' | 'custom';
+const PRESET_MONTHS: Partial<Record<Repeat, number>> = { monthly: 1, quarterly: 3, 'twice-a-year': 6, yearly: 12 };
+const monthlyFrom = (anchor?: string): Schedule => ({ type: 'fixed', every: 1, unit: 'months', anchor });
+
+export function repeatOptions(kind: Kind): Repeat[] {
+  const presets: Repeat[] = ['monthly', 'quarterly', 'twice-a-year', 'yearly', 'custom'];
+  return mustRepeat(kind) ? presets : ['none', ...presets];
+}
+
+// A manually typed next due date applies only when no fixed schedule decides the date.
+export const usesManualDue = (kind: Kind, schedule?: Pick<Schedule, 'type'>) =>
+  takesNextDue(kind) && (!schedule || schedule.type === 'rolling');
+
+export interface ScheduleChoice {
+  repeat: Repeat;
+  rolling: boolean;
+  yearlyReset: 'calendar' | 'anniversary';
+  anniversary?: string;
+  every?: number;
+  interval: Schedule['unit'];
+  startsOn?: string;
+}
+
+// Form choices -> stored schedule. Subscriptions are anchored on their next charge date.
+export function scheduleFromChoice(kind: Kind, choice: ScheduleChoice, nextChargeDate?: string): Schedule | undefined {
+  if (!canRepeat(kind) || choice.repeat === 'none') return undefined;
+  const custom = choice.repeat === 'custom';
+  const schedule: Schedule = {
+    type: choice.rolling && allowsRolling(kind) ? 'rolling' : 'fixed',
+    every: custom ? choice.every ?? 0 : PRESET_MONTHS[choice.repeat]!,
+    unit: custom ? choice.interval : 'months',
+  };
+  if (schedule.type === 'fixed') {
+    if (kind === 'subscription') schedule.anchor = nextChargeDate;
+    else if (custom) schedule.anchor = choice.startsOn;
+    else if (choice.repeat === 'yearly' && choice.yearlyReset === 'anniversary') schedule.anchor = choice.anniversary;
+    else schedule.anchor = CALENDAR_ANCHOR;
+  }
+  return schedule;
+}
+
+// Stored schedule -> form choices (the inverse of scheduleFromChoice).
+export function choiceFromSchedule(item?: Item): ScheduleChoice {
+  const schedule = item?.schedule;
+  const choice: ScheduleChoice = {
+    repeat: item && mustRepeat(item.kind) ? 'monthly' : 'none',
+    rolling: schedule?.type === 'rolling',
+    yearlyReset: 'calendar',
+    interval: schedule?.unit ?? 'months',
+  };
+  if (!schedule) return choice;
+  const anchorIsPreset = schedule.type === 'rolling' || item?.kind === 'subscription' || schedule.anchor === CALENDAR_ANCHOR;
+  const preset = (Object.keys(PRESET_MONTHS) as Repeat[]).find((key) => PRESET_MONTHS[key] === schedule.every);
+  if (schedule.unit === 'months' && preset === 'yearly' && !anchorIsPreset) {
+    return { ...choice, repeat: 'yearly', yearlyReset: 'anniversary', anniversary: schedule.anchor };
+  }
+  if (schedule.unit === 'months' && preset && anchorIsPreset) return { ...choice, repeat: preset };
+  return { ...choice, repeat: 'custom', every: schedule.every, startsOn: schedule.anchor };
+}
 
 export function today(): string {
   const date = new Date();
@@ -103,15 +173,11 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
     item.nextChargeDate = calendarDate(input.nextChargeDate);
   }
   if (input.nextDue) item.nextDue = calendarDate(input.nextDue);
-  const schedule: Schedule | undefined = input.schedule ?? (kind === 'subscription'
-    ? { type: 'fixed', every: 1, unit: 'months', anchor: item.nextChargeDate }
-    : undefined);
+  const schedule = input.schedule ?? (mustRepeat(kind) ? monthlyFrom(item.nextChargeDate) : undefined);
   if (schedule) {
-    if (kind === 'pack' || kind === 'balance') throw new Error('This kind cannot repeat.');
+    if (!canRepeat(kind)) throw new Error('This kind cannot repeat.');
     if (!['fixed', 'rolling'].includes(schedule.type)) throw new Error('Choose fixed or rolling.');
-    if (schedule.type === 'rolling' && kind !== 'inventory' && kind !== 'maintenance') {
-      throw new Error('This kind requires a fixed schedule.');
-    }
+    if (schedule.type === 'rolling' && !allowsRolling(kind)) throw new Error('This kind requires a fixed schedule.');
     integer(schedule.every, 'Every');
     if (schedule.every < 1) throw new Error('Every must be at least 1.');
     if (!['days', 'weeks', 'months'].includes(schedule.unit)) throw new Error('Choose an interval.');
@@ -222,10 +288,9 @@ function occurrenceIndex(schedule: Schedule, on: string): number {
   return index;
 }
 
+// Items saved before schedules existed: a subscription still charges monthly from its next charge date.
 function effectiveSchedule(item: Item): Schedule | undefined {
-  return item.schedule ?? (item.kind === 'subscription' && item.nextChargeDate
-    ? { type: 'fixed', every: 1, unit: 'months', anchor: item.nextChargeDate }
-    : undefined);
+  return item.schedule ?? (mustRepeat(item.kind) && item.nextChargeDate ? monthlyFrom(item.nextChargeDate) : undefined);
 }
 
 export function currentPeriod(item: Item, on = today()): { start: string; end: string; resets: string } | null {
@@ -242,7 +307,7 @@ export function isExpired(item: Item, on = today()): boolean {
 
 function taskDue(item: Item, entries: readonly Entry[], schedule: Schedule, on: string): string | null {
   const dates = entries
-    .filter((e) => e.itemId === item.id && e.type === (item.kind === 'maintenance' ? 'done' : 'spend') && e.date <= on)
+    .filter((e) => e.itemId === item.id && e.type === DUE_ENTRY[item.kind] && e.date <= on)
     .map((e) => e.date).sort(Temporal.PlainDate.compare);
   if (schedule.type === 'rolling') {
     const latest = dates.at(-1);
@@ -270,13 +335,16 @@ export function dueDate(item: Item, entries: readonly Entry[] = [], on = today()
       scheduled = date >= on ? date : occurrence(schedule, index + 1).toString();
     } else scheduled = taskDue(item, entries, schedule, on);
   }
-  return [item.expiration, scheduled, !schedule ? item.nextDue : undefined]
+  return [item.expiration, scheduled, !schedule ? item.nextDue : undefined] // rolling uses nextDue inside taskDue
     .filter((date): date is string => !!date).sort(Temporal.PlainDate.compare)[0] ?? null;
 }
 
 export function overdueSince(item: Item, entries: readonly Entry[] = [], on = today()): string | null {
-  if (isExpired(item, on) || (item.kind !== 'inventory' && item.kind !== 'maintenance')) return null;
-  const due = dueDate(item, entries, on);
+  return overdueFrom(item, dueDate(item, entries, on), on);
+}
+
+function overdueFrom(item: Item, due: string | null, on: string): string | null {
+  if (!allowsRolling(item.kind) || isExpired(item, on)) return null;
   return due && Temporal.PlainDate.compare(on, due) > 0 ? due : null;
 }
 
@@ -286,9 +354,9 @@ export function isOverdue(item: Item, entries: readonly Entry[] = [], on = today
 
 export function statusText(item: Item, entries: readonly Entry[] = [], on = today()): string {
   if (isExpired(item, on)) return 'Expired';
-  const overdue = overdueSince(item, entries, on);
-  if (overdue) return `Overdue since ${overdue}`;
   const due = dueDate(item, entries, on);
+  const overdue = overdueFrom(item, due, on);
+  if (overdue) return `Overdue since ${overdue}`;
   if (!due) return 'No due date';
   if (item.kind === 'subscription') return `Next charge ${due}`;
   if (item.kind === 'credit' && due === currentPeriod(item, on)?.resets) return `Resets ${due}`;
@@ -296,18 +364,19 @@ export function statusText(item: Item, entries: readonly Entry[] = [], on = toda
 }
 
 export function sortForHome(items: readonly Item[], logs: Record<string, readonly Entry[]> = {}, on = today()): Item[] {
-  const rank = (item: Item) => {
-    if (isExpired(item, on)) return 3;
-    if (isOverdue(item, logs[item.id], on)) return 0;
-    return dueDate(item, logs[item.id], on) ? 1 : 2;
-  };
-  return [...items].sort((a, b) => {
-    const order = rank(a) - rank(b);
-    if (order) return order;
-    const ad = dueDate(a, logs[a.id], on);
-    const bd = dueDate(b, logs[b.id], on);
-    return (ad && bd ? Temporal.PlainDate.compare(ad, bd) : 0) || a.name.localeCompare(b.name);
+  // Work out each item's due date and group once: overdue, then dated, then undated, then expired.
+  const rows = items.map((item) => {
+    const due = dueDate(item, logs[item.id], on);
+    const rank = isExpired(item, on) ? 3 : overdueFrom(item, due, on) ? 0 : due ? 1 : 2;
+    return { item, due, rank };
   });
+  rows.sort(
+    (a, b) =>
+      a.rank - b.rank ||
+      (a.due && b.due ? Temporal.PlainDate.compare(a.due, b.due) : 0) ||
+      a.item.name.localeCompare(b.item.name),
+  );
+  return rows.map((row) => row.item);
 }
 
 export function parseMoney(text: string): number {
