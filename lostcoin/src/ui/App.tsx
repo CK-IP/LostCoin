@@ -40,7 +40,7 @@ import {
 } from '../domain/items';
 import { plannedAlerts } from '../domain/reminders';
 import type { ExactAlarm, Native, Permission } from '../native/native';
-import type { Settings, Store } from '../storage/store';
+import { APPEARANCES, type Settings, type Store } from '../storage/store';
 import './app.css';
 import coinUrl from './coin.svg'; // small, so Vite inlines it: the top bar shows it offline too
 
@@ -255,6 +255,9 @@ function ItemForm({ item, items, reminders, onSave, onCancel }: { item?: Item; i
   );
 }
 
+const appearanceLabels: Record<Settings['appearance'], string> = { system: 'System', light: 'Light', dark: 'Dark' };
+
+// index.html reads the same localStorage key before the app loads, so the first paint has the right colours.
 function applyAppearance(value: Settings['appearance']) {
   if (value === 'light' || value === 'dark') document.documentElement.setAttribute('data-theme', value);
   else document.documentElement.removeAttribute('data-theme');
@@ -324,10 +327,10 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
     {settings ? <>
       <fieldset className="appearance">
         <legend>Appearance</legend>
-        {(['system', 'light', 'dark'] as const).map(appearance => <label key={appearance}>
+        {APPEARANCES.map(appearance => <label key={appearance}>
           <input type="radio" name="appearance" value={appearance} checked={settings.appearance === appearance}
             onChange={() => { void changeAppearance(appearance); }} />
-          {appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'}
+          {appearanceLabels[appearance]}
         </label>)}
       </fieldset>
       <form onSubmit={submit}>

@@ -1,8 +1,9 @@
 import { openDB, type DBSchema } from 'idb';
 import { ITEM_FIELDS, ENTRY_FIELDS, type Item, type Entry } from '../domain/items';
+export const APPEARANCES = ['system', 'light', 'dark'] as const;
 export interface Settings {
   alertTime: string;
-  appearance: 'system' | 'light' | 'dark';
+  appearance: (typeof APPEARANCES)[number];
 }
 const defaultSettings: Settings = { alertTime: '09:00', appearance: 'system' };
 const settingsKey = 'settings';
@@ -47,7 +48,7 @@ export async function openStore(dbName = 'lostcoin', { onBlocked, onClosed }: { 
       const tx = db.transaction('settings', 'readwrite');
       const settings: Settings = { ...defaultSettings, ...await tx.store.get(settingsKey), ...changes };
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.alertTime)) throw new Error('Choose a valid alert time.');
-      if (!['system', 'light', 'dark'].includes(settings.appearance)) throw new Error('Choose a valid appearance.');
+      if (!APPEARANCES.includes(settings.appearance)) throw new Error('Choose a valid appearance.');
       await tx.store.put(settings, settingsKey);
       await tx.done;
     },
