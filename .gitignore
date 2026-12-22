@@ -32,3 +32,16 @@ __pycache__/
 
 # Build output
 dist/
+
+# Android signing and generated files
+*.jks
+*.keystore
+key.properties
+keystore.properties
+local.properties
+lostcoin/android/app/build/
+lostcoin/android/build/
+lostcoin/android/.gradle/
+lostcoin/android/capacitor-cordova-android-plugins/build/
+lostcoin/android/app/src/main/assets/public/
+lostcoin/android/app/src/main/assets/capacitor.config.json

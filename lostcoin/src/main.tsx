@@ -1,4 +1,5 @@
 import { createRoot } from 'react-dom/client';
+import { Capacitor } from '@capacitor/core';
 import { App } from './ui/App';
 import { openStore } from './storage/store';
 
@@ -11,8 +12,11 @@ async function start() {
     });
     // Ask the browser not to evict saved items under storage pressure; fine if it declines.
     void navigator.storage?.persist?.().catch(() => {});
-    root.render(<App store={store} />);
-    if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+    const native = Capacitor.isNativePlatform()
+      ? (await import('./native/capacitor')).capacitorNative()
+      : undefined;
+    root.render(<App store={store} native={native} />);
+    if (!native && import.meta.env.PROD && 'serviceWorker' in navigator) {
       navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {
         console.warn('Offline app caching is unavailable. Your saved items remain on this device.');
       });
