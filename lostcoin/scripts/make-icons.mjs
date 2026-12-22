@@ -1,18 +1,13 @@
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { deflateSync } from 'node:zlib';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
 
+// Colours come from the manifest, so the icons always match it.
+const manifest = JSON.parse(readFileSync(new URL('../public/manifest.webmanifest', import.meta.url), 'utf8'));
+const rgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const background = rgb(manifest.background_color);
+const green = rgb(manifest.theme_color);
 const output = new URL('../public/icons/', import.meta.url);
-const background = [0xf5, 0xf4, 0xee];
-const green = [0x24, 0x57, 0x47];
-
-function crc32(bytes) {
-  let crc = 0xffffffff;
-  for (const byte of bytes) {
-    crc ^= byte;
-    for (let bit = 0; bit < 8; bit++) crc = (crc >>> 1) ^ ((crc & 1) ? 0xedb88320 : 0);
-  }
-  return (crc ^ 0xffffffff) >>> 0;
-}
+const SAMPLES = 4; // supersampling per axis, for smooth edges
 
 function chunk(type, data) {
   const bytes = Buffer.concat([Buffer.from(type), data]);
@@ -28,21 +23,22 @@ function icon(size, maskable = false) {
   // The maskable mark fits entirely in the central circle of radius 40%.
   const radius = size * (maskable ? 0.35 : 0.39);
   const stroke = size * 0.045;
-  const pixels = Buffer.alloc(size * (1 + size * 3));
+  const stride = 1 + size * 3; // filter byte + RGB pixels per row
+  const pixels = Buffer.alloc(size * stride);
   for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       let coverage = 0;
-      for (let sy = 0; sy < 4; sy++) {
-        for (let sx = 0; sx < 4; sx++) {
-          const dx = x + (sx + 0.5) / 4 - size / 2;
-          const dy = y + (sy + 0.5) / 4 - size / 2;
+      for (let sy = 0; sy < SAMPLES; sy++) {
+        for (let sx = 0; sx < SAMPLES; sx++) {
+          const dx = x + (sx + 0.5) / SAMPLES - size / 2;
+          const dy = y + (sy + 0.5) / SAMPLES - size / 2;
           const distance = Math.hypot(dx, dy);
           if (distance <= radius && (dy <= 0 || distance >= radius - stroke)) coverage++;
         }
       }
-      const offset = y * (1 + size * 3) + 1 + x * 3;
+      const offset = y * stride + 1 + x * 3;
       for (let channel = 0; channel < 3; channel++) {
-        pixels[offset + channel] = Math.round(background[channel] + (green[channel] - background[channel]) * coverage / 16);
+        pixels[offset + channel] = Math.round(background[channel] + (green[channel] - background[channel]) * coverage / (SAMPLES * SAMPLES));
       }
     }
   }
