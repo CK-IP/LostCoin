@@ -11,7 +11,7 @@ Key modules:
 - `src/domain/items.ts`: pure validation, allow-listed records, cents/count math, immutable entry planning, and Temporal calendar schedules. Exports Schedule, currentPeriod, remaining, dueDate, isExpired, overdueSince, isOverdue, statusText and sortForHome; optional date arguments default to local today.
 - `src/storage/store.ts`: IndexedDB upserts and append-only logs, insertion ordering, transactional cascade deletion.
 - `src/ui/App.tsx`: React screens and forms, with useId labels and native dialog.showModal confirmations.
-- `public/sw.js`: handwritten offline app shell cache, including Vite hashed assets. Pages load network-first (new releases arrive when online; the cached copy is the offline fallback); hashed assets are cache-first. Bumping the cache version drops old caches.
+- `public/sw.js`: handwritten offline app shell cache, including Vite hashed assets. Pages and un-hashed files (manifest, icons) load network-first (new releases arrive when online; the cached copy is the offline fallback); a new page becomes the offline page only after its hashed assets are cached; files under `assets/` are cache-first. Bumping the cache version drops old caches.
 - `public/manifest.webmanifest`: install metadata with relative paths; `scripts/make-icons.mjs` regenerates local PNG icons via `npm run icons`.
 - `vite.config.ts`: `base: './'` keeps assets and worker registration relative for GitHub Pages and local previews.
 - `../.github/workflows/pages.yml`: Node 26 full check before publishing `dist` to GitHub Pages on pushes to main or manual runs.
