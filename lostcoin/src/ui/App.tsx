@@ -255,6 +255,14 @@ function ItemForm({ item, items, reminders, onSave, onCancel }: { item?: Item; i
   );
 }
 
+function applyAppearance(value: Settings['appearance']) {
+  if (value === 'light' || value === 'dark') document.documentElement.setAttribute('data-theme', value);
+  else document.documentElement.removeAttribute('data-theme');
+  try {
+    localStorage.setItem('lostcoin-appearance', value);
+  } catch { /* Storage may be unavailable; the saved settings remain the source of truth. */ }
+}
+
 function SettingsForm({ store, native, resumed, onSave }: { store: Store; native: Native; resumed: number; onSave: () => void }) {
   const [settings, setSettings] = useState<Settings>();
   const [error, setError] = useState('');
@@ -282,6 +290,17 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
     void refreshPermissions().catch((e: Error) => setError(e.message));
   }, [native, resumed]);
 
+  async function changeAppearance(appearance: Settings['appearance']) {
+    applyAppearance(appearance);
+    setSettings(value => value && { ...value, appearance });
+    setError('');
+    try {
+      await store.saveSettings({ appearance });
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
@@ -303,6 +322,14 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
   return <>
     {error && <p role="alert">{error}</p>}
     {settings ? <>
+      <fieldset className="appearance">
+        <legend>Appearance</legend>
+        {(['system', 'light', 'dark'] as const).map(appearance => <label key={appearance}>
+          <input type="radio" name="appearance" value={appearance} checked={settings.appearance === appearance}
+            onChange={() => { void changeAppearance(appearance); }} />
+          {appearance === 'system' ? 'System' : appearance === 'light' ? 'Light' : 'Dark'}
+        </label>)}
+      </fieldset>
       <form onSubmit={submit}>
         <Field label="Alert time" type="time" required defaultValue={settings.alertTime} />
         <button type="submit" disabled={busy}>Save settings</button>
@@ -480,6 +507,14 @@ export function App({ store, native }: { store: Store; native?: Native }) {
 
   useEffect(() => {
     void refresh().catch((e) => setError(e.message));
+  }, [store]);
+
+  useEffect(() => {
+    let active = true;
+    void store.getSettings().then(settings => {
+      if (active) applyAppearance(settings.appearance);
+    }).catch((e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
   }, [store]);
 
   async function refreshPermission() {

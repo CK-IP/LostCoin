@@ -1,6 +1,7 @@
 # Domain Knowledge: LostCoin
 
 ## Architecture
+- Appearance defaults to System (live device light/dark preference); Light and Dark overrides save immediately in settings, with a localStorage copy applied before startup to prevent a colour flash.
 - An Android app (Capacitor wrapper around the same web app), chosen 2026-12-22 so the phone can show reminders at an exact time.
 - Reminders are phone notifications scheduled by the app, at the alert time, 1, 3, 7 or 14 days, or 1 month before each due date. A month uses the same date in the previous calendar month, constrained to its last day.
 - No Google Calendar, no Google sign-in; the app has no internet permission.
