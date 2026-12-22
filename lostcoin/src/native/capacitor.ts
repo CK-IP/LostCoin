@@ -1,9 +1,17 @@
 import { App } from '@capacitor/app';
 import { LocalNotifications } from '@capacitor/local-notifications';
-import type { Native, Permission } from './native';
+import type { ExactAlarm, Native, Permission } from './native';
 
 const permission = (state: string): Permission =>
   state === 'granted' || state === 'denied' ? state : 'prompt';
+
+const exactAlarms = async (): Promise<ExactAlarm> =>
+  (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted' ? 'granted' : 'denied';
+
+function listen(event: 'backButton' | 'resume', handler: () => void) {
+  const listener = App.addListener(event as 'resume', handler);
+  return () => { void listener.then((handle) => handle.remove()); };
+}
 
 export function capacitorNative(): Native {
   return {
@@ -11,12 +19,12 @@ export function capacitorNative(): Native {
       const pending = await LocalNotifications.getPending();
       if (pending.notifications.length) await LocalNotifications.cancel(pending);
       if (!alerts.length) return;
-      const { exact_alarm } = await LocalNotifications.checkExactNotificationSetting();
+      const exact = await exactAlarms() === 'granted';
       await LocalNotifications.schedule({
         notifications: alerts.map(({ id, title, body, at }) => ({
           id, title, body,
           schedule: { at: new Date(at), allowWhileIdle: true },
-          isExactNotification: exact_alarm === 'granted',
+          isExactNotification: exact,
         })),
       });
     },
@@ -26,20 +34,12 @@ export function capacitorNative(): Native {
     async requestNotificationPermission() {
       return permission((await LocalNotifications.requestPermissions()).display);
     },
-    async exactAlarms() {
-      return (await LocalNotifications.checkExactNotificationSetting()).exact_alarm === 'granted' ? 'granted' : 'denied';
-    },
+    exactAlarms,
     async openExactAlarmSetting() {
       await LocalNotifications.changeExactNotificationSetting();
     },
-    onBackButton(handler) {
-      const listener = App.addListener('backButton', handler);
-      return () => { void listener.then((handle) => handle.remove()); };
-    },
-    onResume(handler) {
-      const listener = App.addListener('resume', handler);
-      return () => { void listener.then((handle) => handle.remove()); };
-    },
+    onBackButton: (handler) => listen('backButton', handler),
+    onResume: (handler) => listen('resume', handler),
     exitApp() { void App.exitApp(); },
   };
 }

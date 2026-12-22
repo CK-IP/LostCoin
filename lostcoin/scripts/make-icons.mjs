@@ -34,23 +34,11 @@ const foreground = `<svg xmlns="http://www.w3.org/2000/svg" width="108" height="
     ${drawing('coin.svg').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')}
   </svg>
 </svg>`;
-for (const [density, size, foregroundSize] of [
-  ['mdpi', 48, 108], ['hdpi', 72, 162], ['xhdpi', 96, 216],
-  ['xxhdpi', 144, 324], ['xxxhdpi', 192, 432],
+// minSdk 26: every phone uses the adaptive icon (mipmap-anydpi-v26/*.xml, committed), so only its foreground is drawn.
+for (const [density, foregroundSize] of [
+  ['mdpi', 108], ['hdpi', 162], ['xhdpi', 216], ['xxhdpi', 324], ['xxxhdpi', 432],
 ]) {
   const folder = `mipmap-${density}`;
-  const launcher = new Resvg(drawing('app-icon.svg'), { fitTo: { mode: 'width', value: size } }).render().asPng();
-  writeAndroid(folder, 'ic_launcher.png', launcher);
-  writeAndroid(folder, 'ic_launcher_round.png', launcher);
   writeAndroid(folder, 'ic_launcher_foreground.png',
     new Resvg(foreground, { fitTo: { mode: 'width', value: foregroundSize } }).render().asPng());
-}
-const adaptive = `<?xml version="1.0" encoding="utf-8"?>
-<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
-    <background android:drawable="@color/ic_launcher_background" />
-    <foreground android:drawable="@mipmap/ic_launcher_foreground" />
-</adaptive-icon>
-`;
-for (const name of ['ic_launcher.xml', 'ic_launcher_round.xml']) {
-  writeAndroid('mipmap-anydpi-v26', name, adaptive);
 }
