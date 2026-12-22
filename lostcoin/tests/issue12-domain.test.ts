@@ -20,7 +20,13 @@ const NOW = Date.UTC(2027, 0, 4, 13);
 const opts = { now: NOW, alertTime: '09:00', timeZone: NY };
 const nineAmNY = (date: string) => {
   const [y, m, d] = date.split('-').map(Number);
-  return Date.UTC(y, m - 1, d, 14); // 09:00 EST
+  const utcNine = Date.UTC(y, m - 1, d, 9);
+  const hourInNY = Number(new Intl.DateTimeFormat('en-US', {
+    timeZone: NY,
+    hour: 'numeric',
+    hourCycle: 'h23',
+  }).format(utcNine));
+  return utcNine + (9 - hourInNY) * 3_600_000;
 };
 
 function task(nextDue: string, reminders: Item['reminders']): Item {
