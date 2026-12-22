@@ -33,7 +33,8 @@ jobs:
       - name: Install, build, typecheck and test
         run: sh lostcoin/test.sh
       - name: Copy the web app into Android (test.sh already built it)
-        run: npm --prefix lostcoin exec -- cap sync android
+        working-directory: lostcoin
+        run: npx cap sync android
       - name: Build the unsigned app
         run: ./lostcoin/android/gradlew -p lostcoin/android assembleRelease
       - name: Check the unsigned app has no internet permission
