@@ -2,7 +2,7 @@
 
 ## Architecture
 - Built from scratch as an installable web app (PWA): added to the Android home screen, works offline, and the same app opens on the computer. Chosen 2026-12-21 over a native Android app because reminders come from Google Calendar, not from the app.
-- Phone and computer sync through Chris's personal Google account (no self-hosted server).
+- Google Calendar reminders use the person's Google account (no self-hosted server). Items and entries currently stay per device; cross-device item sync is future work.
 - Works offline and syncs later (medium-high priority).
 - Google Calendar is the main reminder channel: one-way (LostCoin → calendar), on a separate "LostCoin" calendar in Chris's personal Google account.
 - Single user. No sharing for now.
@@ -21,6 +21,10 @@
 - **Changing an item's value or schedule applies going forward.** Detailed change history isn't needed. *Why:* keep it simple.
 - **Only credits reset their amount.** Count only entries in the current fixed period, including the start day and excluding the next reset day. Inventory stock never resets. At expiration, credit, pack, balance and inventory show zero remaining. "Missed" tracking is nice to have.
 - **Calendar sync is one-way.** *Why:* simpler and more reliable.
+- **Calendar alerts default to 9:00 AM**, changeable in Settings. Reminder choices are 1, 3, 7, 14 or 28 days before; new items start with none. There is no “on the day” option because Google alerts come before an all-day event starts.
+- **Plan due dates in the next 12 months, at most 12 events per item.** Only the next event shows the amount left; an overdue task retains its due event.
+- **One LostCoin calendar per device.** Only that calendar is touched. Disconnect deletes that calendar while keeping local items.
+- **The Google app ID is entered in Settings, never in code.** Access and the app ID stay on the device.
 
 ## Schedule calculations and status
 - The stored schedule is `{ type: 'fixed' | 'rolling', every: number, unit: 'days' | 'weeks' | 'months', anchor?: string }`. Every must be a whole number from 1 to 1000; fixed schedules require an ISO date anchor, rolling schedules have no anchor.

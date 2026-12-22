@@ -34,6 +34,8 @@ import {
   type ScheduleChoice,
 } from '../domain/items';
 import type { Settings, Store } from '../storage/store';
+import { finishConnect, redirectUri, silentFailedKey, startConnect } from '../calendar/google';
+import { disconnectGoogle, syncCalendar, type SyncStatus } from '../calendar/sync';
 import './app.css';
 
 const kindNames: Record<Kind, string> = {
@@ -47,7 +49,7 @@ const kindNames: Record<Kind, string> = {
 const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
 
 type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings';
-type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
+type Confirm = { type: 'delete' | 'disconnect' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
 type Logs = Record<string, Entry[]>;
 
 // A labelled field; the label text is also the form field name.
@@ -231,14 +233,14 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
   );
 }
 
-function SettingsForm({ store }: { store: Store }) {
+function SettingsForm({ store, navigate, status, onSave }: { store: Store; navigate: (url: string) => void; status: SyncStatus; onSave: () => void }) {
   const [settings, setSettings] = useState<Settings>();
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
-  const address = new URL('./', location.href);
-  address.search = '';
-  address.hash = '';
+  const [disconnecting, setDisconnecting] = useState(false);
+  const [disconnectMessage, setDisconnectMessage] = useState('');
+  const address = redirectUri();
 
   useEffect(() => {
     let active = true;
@@ -263,6 +265,7 @@ function SettingsForm({ store }: { store: Store }) {
       await store.saveSettings(changes);
       setSettings(await store.getSettings());
       setSaved(true);
+      onSave();
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -281,12 +284,26 @@ function SettingsForm({ store }: { store: Store }) {
       </form>
       <section>
         <h2>Google</h2>
-        {settings.googleClientId
-          ? <button type="button">Connect Google</button>
+        <p className="calendar-status">Calendar: {status === 'synced' ? 'synced' : status === 'reconnect' ? 'reconnect needed' : status === 'offline' ? 'waiting for a connection' : 'not connected'}</p>
+        {settings.connected ? <>
+          <p>Connected to Google Calendar</p>
+          <button type="button" onClick={() => setDisconnecting(true)}>Disconnect Google</button>
+        </> : settings.googleClientId
+          ? <button type="button" onClick={() => void startConnect(store, navigate).catch((e: Error) => setError(e.message))}>Connect Google</button>
           : <p>Google setup not finished</p>}
+        {disconnectMessage && <p role="status">{disconnectMessage}</p>}
+        {disconnecting && <Confirmation type="disconnect" busy={busy} onClose={() => setDisconnecting(false)} onConfirm={() => {
+          if (busy) return;
+          setBusy(true);
+          void disconnectGoogle(store).then(async ({ calendarDeleted }) => {
+            setSettings(await store.getSettings());
+            setDisconnectMessage(calendarDeleted ? 'Disconnected.' : 'Disconnected. The LostCoin calendar could not be deleted. Delete it in Google Calendar (Settings → the LostCoin calendar → Remove calendar).');
+            onSave();
+          }).catch((e: Error) => setError(e.message)).finally(() => { setBusy(false); setDisconnecting(false); });
+        }} />}
       </section>
     </> : <p>Opening settings…</p>}
-    <p className="setup-address">Web address for Google setup: <span>{address.href}</span></p>
+    <p className="setup-address">Web address for Google setup: <span>{address}</span></p>
   </>;
 }
 
@@ -296,6 +313,11 @@ const negativeText = {
   button: 'Confirm',
 };
 const confirmText = {
+  disconnect: {
+    title: 'Disconnect Google?',
+    body: "LostCoin stops updating your calendar and deletes its LostCoin calendar on this device's Google account. Your items stay here.",
+    button: 'Disconnect',
+  },
   negative: negativeText,
   'negative-edit': { ...negativeText, body: 'Save this change and show the true negative remaining amount?' },
   delete: {
@@ -391,7 +413,9 @@ function LogTable({ item, entries }: { item: Item; entries: Entry[] }) {
   );
 }
 
-export function App({ store }: { store: Store }) {
+const defaultNavigate = (url: string) => window.location.assign(url);
+
+export function App({ store, navigate = defaultNavigate }: { store: Store; navigate?: (url: string) => void }) {
   const [items, setItems] = useState<Item[]>([]);
   const [logs, setLogs] = useState<Logs>({});
   const [screen, setScreen] = useState<Screen>('home');
@@ -401,6 +425,10 @@ export function App({ store }: { store: Store }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [calendarStatus, setCalendarStatus] = useState<SyncStatus>('not-connected');
+  const currentScreen = useRef(screen);
+  currentScreen.current = screen;
+  const mounted = useRef(false);
   const heading = useRef<HTMLHeadingElement>(null);
   const directionId = useId();
 
@@ -413,9 +441,43 @@ export function App({ store }: { store: Store }) {
     setLoaded(true);
   }
 
+  async function sync(renew = false) {
+    try {
+      const settings = await store.getSettings();
+      if (renew && settings.connected && (!settings.accessToken || !settings.accessExpiresAt || settings.accessExpiresAt <= Date.now()) && navigator.onLine && !sessionStorage.getItem(silentFailedKey)) {
+        await startConnect(store, navigate, { silent: true });
+        return;
+      }
+      const status = await syncCalendar(store);
+      if (mounted.current) setCalendarStatus(status !== 'not-connected' && sessionStorage.getItem(silentFailedKey) ? 'reconnect' : status);
+    } catch { /* Sync must never interfere with local saves. */ }
+  }
+
   useEffect(() => {
-    void refresh().catch((e) => setError(e.message));
-  }, [store]);
+    mounted.current = true;
+    let active = true;
+    void refresh().catch((e) => { if (active) setError(e.message); });
+    void (async () => {
+      const result = await finishConnect(store, location.hash);
+      if (result !== 'none') history.replaceState(null, '', location.pathname + location.search);
+      if (!active) return;
+      if (sessionStorage.getItem(silentFailedKey)) setCalendarStatus('reconnect');
+      await sync(true);
+    })().catch(() => {});
+    const online = () => { void sync(); };
+    const visible = () => { if (document.visibilityState === 'visible') void sync(currentScreen.current === 'home'); };
+    window.addEventListener('online', online);
+    document.addEventListener('visibilitychange', visible);
+    // Reconcile date changes and retry failures while the app remains open.
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void sync(); }, 60_000);
+    return () => {
+      active = false;
+      mounted.current = false;
+      window.removeEventListener('online', online);
+      document.removeEventListener('visibilitychange', visible);
+      window.clearInterval(timer);
+    };
+  }, [store, navigate]);
 
   const titles: Record<Screen, string> = {
     home: 'What’s left',
@@ -446,6 +508,7 @@ export function App({ store }: { store: Store }) {
 
   // After a successful write the screen moves on first, so a failed reload can't invite a duplicate save.
   async function reloadAfterSave() {
+    void sync();
     try {
       await refresh();
     } catch {
@@ -556,6 +619,10 @@ export function App({ store }: { store: Store }) {
       {screen === 'home' && (
         <>
           <p className="intro">A little less to keep in your head.</p>
+          {calendarStatus === 'reconnect' && <div className="calendar-status">
+            <p>Google Calendar needs you to reconnect.</p>
+            <button type="button" onClick={() => void startConnect(store, navigate).catch(() => {})}>Reconnect Google</button>
+          </div>}
           <div className="actions">
             <button type="button" onClick={() => setScreen('add')}>Add item</button>
             <button type="button" className="secondary" onClick={() => setScreen('settings')}>Settings</button>
@@ -572,7 +639,7 @@ export function App({ store }: { store: Store }) {
         </>
       )}
 
-      {screen === 'settings' && <SettingsForm store={store} />}
+      {screen === 'settings' && <SettingsForm store={store} navigate={navigate} status={calendarStatus} onSave={() => void sync()} />}
 
       {(screen === 'add' || screen === 'edit') && (
         <ItemForm key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />

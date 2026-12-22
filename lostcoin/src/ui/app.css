@@ -59,3 +59,5 @@ dialog::backdrop { background: #122d26a6; overflow: hidden; overscroll-behavior:
 @media (forced-colors: active) { button, .item, .overview { border: 1px solid ButtonText; } }
 
 [data-expired="true"] { opacity: .6; }
+
+.calendar-status { color: var(--muted, #555); font-size: 0.9rem; margin-block: 1rem; }
