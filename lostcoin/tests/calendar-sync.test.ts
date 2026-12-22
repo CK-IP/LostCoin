@@ -138,6 +138,8 @@ describe('criteria 9, 10, 11 — a quarterly credit due Apr 1 with reminders at 
 
   it('on the reset day the events move to the next due date, with no duplicate', async () => {
     vi.setSystemTime(new Date(2027, 3, 1, 12));
+    // Supply valid access at the new clock time; the March token has expired.
+    await store.saveSettings({ accessToken: 'good', accessExpiresAt: Date.now() + 3600_000 });
     expect(await syncCalendar(store)).toBe('synced');
     const events = google.events('cal1');
     expect(dates(events)).toEqual(['2027-07-01', '2027-10-01', '2028-01-01', '2028-04-01']);
