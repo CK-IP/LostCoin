@@ -32,3 +32,10 @@ __pycache__/
 
 # Build output
 dist/
+
+# Android signing keys and machine files (Android build outputs: lostcoin/android/.gitignore)
+*.jks
+*.keystore
+key.properties
+keystore.properties
+local.properties

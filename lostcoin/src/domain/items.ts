@@ -1,8 +1,11 @@
 import { Temporal as PolyfillTemporal } from 'temporal-polyfill';
 
 // Native Temporal where the browser has it, otherwise the locally bundled polyfill.
-const Temporal =
+export const Temporal =
   (globalThis as typeof globalThis & { Temporal?: typeof PolyfillTemporal }).Temporal ?? PolyfillTemporal;
+
+// Reminder choices: days before the due date.
+export const REMINDER_DAYS = [1, 3, 7, 14, 28] as const;
 
 export const kinds = ['credit', 'pack', 'balance', 'subscription', 'inventory', 'maintenance'] as const;
 export type Kind = (typeof kinds)[number];
@@ -27,6 +30,7 @@ export interface Item {
   nextDue?: string;
   notes?: string;
   schedule?: Schedule;
+  reminders?: number[];
 }
 
 export interface Entry {
@@ -40,7 +44,7 @@ export interface Entry {
 }
 
 // Only these fields are ever stored (no card numbers, accounts or logins).
-export const ITEM_FIELDS = ['id', 'kind', 'name', 'start', 'unitLabel', 'price', 'nextChargeDate', 'expiration', 'nextDue', 'notes', 'schedule'] as const;
+export const ITEM_FIELDS = ['id', 'kind', 'name', 'start', 'unitLabel', 'price', 'nextChargeDate', 'expiration', 'nextDue', 'notes', 'schedule', 'reminders'] as const;
 export const ENTRY_FIELDS = ['id', 'itemId', 'type', 'amount', 'date', 'note', 'remainingAfter'] as const;
 
 // What each kind has. Forms and validation both read from this table.
@@ -196,6 +200,12 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
   if (input.nextDue && !takesNextDue(kind)) throw new Error('Use the next charge date for subscriptions.');
 
   const item: Item = { id, kind, name: input.name.trim() };
+  if (input.reminders !== undefined) {
+    if (!Array.isArray(input.reminders) || input.reminders.some(day =>
+      !(REMINDER_DAYS as readonly number[]).includes(day)
+    )) throw new Error('Choose reminder days from 1, 3, 7, 14 or 28.');
+    if (input.reminders.length) item.reminders = [...new Set(input.reminders)].sort((a, b) => a - b);
+  }
   if (hasAmount(kind)) {
     integer(input.start, 'Starting amount');
     if (input.start < 0) throw new Error('Starting amount cannot be negative.');
@@ -318,14 +328,14 @@ export function lastDone(entries: readonly Entry[]): string | null {
 }
 
 // Every occurrence is calculated from the original anchor, preserving its day.
-function occurrence(schedule: Schedule, index: number) {
+export function occurrence(schedule: Schedule, index: number) {
   return Temporal.PlainDate.from(schedule.anchor!).add(
     { [schedule.unit]: index * schedule.every }, { overflow: 'constrain' },
   );
 }
 
 // Index of the occurrence on or immediately before the given day (including negatives).
-function occurrenceIndex(schedule: Schedule, on: string): number {
+export function occurrenceIndex(schedule: Schedule, on: string): number {
   const anchor = Temporal.PlainDate.from(schedule.anchor!);
   const date = Temporal.PlainDate.from(on);
   const distance = schedule.unit === 'months'
@@ -338,7 +348,7 @@ function occurrenceIndex(schedule: Schedule, on: string): number {
 }
 
 // Items saved before schedules existed: a subscription still charges monthly from its next charge date.
-function effectiveSchedule(item: Item): Schedule | undefined {
+export function effectiveSchedule(item: Item): Schedule | undefined {
   return item.schedule ?? (mustRepeat(item.kind) && item.nextChargeDate ? monthlyFrom(item.nextChargeDate) : undefined);
 }
 

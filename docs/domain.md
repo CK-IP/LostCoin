@@ -1,10 +1,11 @@
 # Domain Knowledge: LostCoin
 
 ## Architecture
-- Built from scratch as an installable web app (PWA): added to the Android home screen, works offline, and the same app opens on the computer. Chosen 2026-12-21 over a native Android app because reminders come from Google Calendar, not from the app.
-- Phone and computer sync through Chris's personal Google account (no self-hosted server).
-- Works offline and syncs later (medium-high priority).
-- Google Calendar is the main reminder channel: one-way (LostCoin → calendar), on a separate "LostCoin" calendar in Chris's personal Google account.
+- An Android app (Capacitor wrapper around the same web app), chosen 2026-12-22 so the phone can show reminders at an exact time.
+- Reminders are phone notifications scheduled by the app, at the alert time, days before each due date.
+- No Google Calendar, no Google sign-in; the app has no internet permission.
+- Android's own backup may copy the items to the owner's Google account (switched in the phone's Settings).
+- Phone and computer sync is not planned for now; the earlier Google-account sync idea is on hold.
 - Single user. No sharing for now.
 
 ## Borrowed designs (ideas only, no copied code)
@@ -20,7 +21,7 @@
 - **Corrections are new entries (adjust), not edits.** *Why:* simpler, and the log stays honest.
 - **Changing an item's value or schedule applies going forward.** Detailed change history isn't needed. *Why:* keep it simple.
 - **Only credits reset their amount.** Count only entries in the current fixed period, including the start day and excluding the next reset day. Inventory stock never resets. At expiration, credit, pack, balance and inventory show zero remaining. "Missed" tracking is nice to have.
-- **Calendar sync is one-way.** *Why:* simpler and more reliable.
+- **Reminders are replaced as a whole after every change and whenever the app opens; at most 400 pending.** *Why:* keep phone notifications up to date and within the limit.
 
 ## Schedule calculations and status
 - The stored schedule is `{ type: 'fixed' | 'rolling', every: number, unit: 'days' | 'weeks' | 'months', anchor?: string }`. Every must be a whole number from 1 to 1000; fixed schedules require an ISO date anchor, rolling schedules have no anchor.
@@ -40,8 +41,8 @@
 - Mixing up fixed and rolling schedules gives wrong due dates.
 - Anniversary-based yearly credits must not reset on Jan 1.
 - "Twice a year" means two half-year periods, not once every two years.
-- Calendar events must update or delete when an item changes, or reminders go stale.
-- Offline spends must not be lost or counted twice when syncing.
+- Pending phone notifications must be replaced after every change, or reminders go stale.
+- If sync comes back: offline spends must not be lost or counted twice when syncing.
 
 ## Terminology
 | Term | Meaning |
@@ -57,4 +58,4 @@
 | reset | Amount refills to full; unused is lost |
 | expiration | Optional final date; whatever is left is gone |
 | due | The next reset, expiration, charge or replacement, whichever comes first |
-| reminder | Calendar alert a chosen time before due |
+| reminder | Phone notification a chosen number of days before a due date, at the alert time |

@@ -6,7 +6,7 @@ A personal tracker so no benefit goes unused: credit card credits, class packs, 
 
 | Tool | Folder | Description |
 |---|---|---|
-| LostCoin app | [`lostcoin/`](lostcoin/) | Phone-first tracker (in planning) |
+| LostCoin app | [`lostcoin/`](lostcoin/) | Android app with phone reminders (web version on GitHub Pages) |
 
 ## Getting Started
 
