@@ -1,6 +1,8 @@
 // Pages and un-hashed files (manifest, icons) load network-first, so a new release
 // is picked up when online; the cached copy is the offline fallback. A new page is
-// saved as the offline page only after its hashed assets are saved too. Files under
+// saved as the offline page only after its hashed assets are saved too; this happens
+// in the background, so an online open never waits on it, and files already saved
+// are not downloaded again. Files under
 // assets/ have hashed names, so they are cache-first. Changing the version only
 // clears older LostCoin caches.
 const CACHE = 'lostcoin-shell-v2';
@@ -23,7 +25,11 @@ async function saveShell(cache, response) {
   const assets = [...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
     .map(match => new URL(match[1], base))
     .filter(url => url.origin === base.origin && !isAppPage(url));
-  await cache.addAll(assets.map(url => url.href));
+  const missing = [];
+  for (const href of new Set(assets.map(url => url.href))) {
+    if (!(await cache.match(href))) missing.push(href);
+  }
+  await cache.addAll(missing); // all-or-nothing: if any fails, the page is not saved
   await putShell(cache, response);
 }
 self.addEventListener('install', event => {
@@ -56,8 +62,10 @@ self.addEventListener('fetch', event => {
       } catch {
         return (await cache.match(shell)) || Response.error();
       }
-      // If the new files cannot be saved, the old offline page stays.
-      if (page.ok) await saveShell(cache, page.clone()).catch(() => {});
+      // Saving the page for offline happens in the background, so a slow download
+      // never blocks opening the app. If the new files cannot be saved, the old
+      // offline page stays.
+      if (page.ok) event.waitUntil(saveShell(cache, page.clone()).catch(() => {}));
       return page;
     }
     // Built assets have hashed names, so a cached copy never goes stale.
