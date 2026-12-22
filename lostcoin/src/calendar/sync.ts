@@ -1,10 +1,10 @@
 import { plannedEvents } from '../domain/calendar';
 import { Temporal, today } from '../domain/items';
 import type { Store } from '../storage/store';
-import { accessExpired } from './google';
+import { accessExpired, disconnectKey, startConnect } from './google';
 
 const API = 'https://www.googleapis.com/calendar/v3';
-export type SyncStatus = 'synced' | 'offline' | 'reconnect' | 'not-connected';
+export type SyncStatus = 'synced' | 'offline' | 'reconnect' | 'blocked' | 'not-connected';
 interface CalendarEvent {
   id: string;
   summary: string;
@@ -19,7 +19,7 @@ class Stopped extends Error {
 async function reconcile(store: Store): Promise<SyncStatus> {
   const settings = await store.getSettings();
   if (!settings.connected) return 'not-connected';
-  if (accessExpired(settings)) return 'reconnect';
+  if (accessExpired(settings)) return typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'reconnect';
   const token = settings.accessToken!;
   // Stop when the device was disconnected, or got new access, while this sync ran.
   async function assertStillConnected() {
@@ -36,6 +36,7 @@ async function reconcile(store: Store): Promise<SyncStatus> {
       if ((await store.getSettings()).accessToken === token) await store.saveSettings({ accessToken: undefined, accessExpiresAt: undefined });
       throw new Stopped('reconnect');
     }
+    if (response.status === 403) throw new Stopped('blocked');
     return response;
   }
   async function checked(path: string, method: string, body?: unknown, allowed: number[] = []) {
@@ -55,7 +56,8 @@ async function reconcile(store: Store): Promise<SyncStatus> {
         const calendar = await response.json();
         calendarId = calendar.id as string;
         timeZone = calendar.timeZone ?? timeZone;
-        await assertStillConnected();
+        // Keep the calendar just made as long as the device is still connected (the access may have been renewed).
+        if (!(await store.getSettings()).connected) throw new Stopped('not-connected');
         await store.saveSettings({ calendarId, calendarTimeZone: timeZone });
       }
       existing = [];
@@ -100,7 +102,7 @@ async function reconcile(store: Store): Promise<SyncStatus> {
       }
       byId.delete(event.id);
     }
-    for (const event of byId.values()) await checked(`${base}/${encodeURIComponent(event.id)}`, 'DELETE', undefined, [404, 410]);
+    for (const event of byId.values()) if (event.id.startsWith('lc')) await checked(`${base}/${encodeURIComponent(event.id)}`, 'DELETE', undefined, [404, 410]);
     return 'synced';
   } catch (error) {
     return error instanceof Stopped ? error.status : 'offline';
@@ -133,9 +135,7 @@ export function syncCalendar(store: Store): Promise<SyncStatus> {
   return job.promise;
 }
 
-export async function disconnectGoogle(store: Store): Promise<{ calendarDeleted: boolean }> {
-  const { accessToken, calendarId } = await store.getSettings();
-  await store.saveSettings({ connected: false, accessToken: undefined, accessExpiresAt: undefined, calendarId: undefined, calendarTimeZone: undefined });
+async function deleteCalendarAndRevoke(accessToken: string | undefined, calendarId: string | undefined) {
   let calendarDeleted = false;
   if (accessToken && calendarId) {
     try {
@@ -148,5 +148,29 @@ export async function disconnectGoogle(store: Store): Promise<{ calendarDeleted:
       await fetch('https://oauth2.googleapis.com/revoke', { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: accessToken }).toString() });
     } catch { /* Revocation is best effort. */ }
   }
-  return { calendarDeleted };
+  return calendarDeleted;
+}
+
+export async function disconnectGoogle(store: Store, navigate: (url: string) => void = url => location.assign(url)): Promise<{ calendarDeleted: boolean; redirected?: boolean }> {
+  const settings = await store.getSettings();
+  const { accessToken, calendarId } = settings;
+  if (calendarId && settings.googleClientId && accessExpired(settings)) {
+    // No usable access: stop syncing now, keep the calendar id, and get access from Google to delete it.
+    await store.saveSettings({ connected: false, accessToken: undefined, accessExpiresAt: undefined });
+    sessionStorage.setItem(disconnectKey, JSON.stringify({ calendarId }));
+    await startConnect(store, navigate);
+    return { calendarDeleted: false, redirected: true };
+  }
+  await store.saveSettings({ connected: false, accessToken: undefined, accessExpiresAt: undefined, calendarId: undefined, calendarTimeZone: undefined });
+  return { calendarDeleted: await deleteCalendarAndRevoke(accessToken, calendarId) };
+}
+
+/** After Google returns access for a pending disconnect: delete the calendar, revoke, clear everything. */
+export async function finishDisconnect(store: Store): Promise<{ calendarDeleted: boolean }> {
+  let calendarId: string | undefined;
+  try { calendarId = JSON.parse(sessionStorage.getItem(disconnectKey) ?? 'null')?.calendarId; } catch { /* Nothing to delete. */ }
+  sessionStorage.removeItem(disconnectKey);
+  const { accessToken } = await store.getSettings();
+  await store.saveSettings({ connected: false, accessToken: undefined, accessExpiresAt: undefined, calendarId: undefined, calendarTimeZone: undefined });
+  return { calendarDeleted: await deleteCalendarAndRevoke(accessToken, calendarId) };
 }

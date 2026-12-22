@@ -32,15 +32,19 @@ export function plannedEvents(
   const dates = new Set([first]);
   const schedule = effectiveSchedule(item);
   const end = Temporal.PlainDate.from(today).add({ months: 12 }).toString();
+  const keepsExpiration = !!item.expiration && item.expiration > first && item.expiration <= end;
   if (schedule?.type === 'fixed') {
-    let index = occurrenceIndex(schedule, first) + 1;
-    while (dates.size < 12) {
+    // Repeats start no earlier than today (the overdue first event stays); one slot is kept for the expiration.
+    const from = Temporal.PlainDate.from(first > today ? first : today).subtract({ days: 1 }).toString();
+    let index = occurrenceIndex(schedule, from) + 1;
+    const limit = keepsExpiration ? 11 : 12;
+    while (dates.size < limit) {
       const date = occurrence(schedule, index++).toString();
       if (date > end || (item.expiration && date > item.expiration)) break;
       dates.add(date);
     }
-    if (item.expiration && item.expiration > first && item.expiration <= end) dates.add(item.expiration);
   }
+  if (keepsExpiration) dates.add(item.expiration!);
   // Whole dollar amounts read naturally in a reminder; fractional dollars keep their usual formatting.
   const amount = (value: number) => formatRemaining(item, value).replace(/\.00$/, '');
   return [...dates].sort().slice(0, 12).map((date, index) => {

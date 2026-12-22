@@ -35,7 +35,7 @@ import {
 } from '../domain/items';
 import type { Settings, Store } from '../storage/store';
 import { accessExpired, finishConnect, redirectUri, silentFailedKey, startConnect } from '../calendar/google';
-import { disconnectGoogle, syncCalendar, type SyncStatus } from '../calendar/sync';
+import { disconnectGoogle, finishDisconnect, syncCalendar, type SyncStatus } from '../calendar/sync';
 import './app.css';
 
 const kindNames: Record<Kind, string> = {
@@ -50,8 +50,10 @@ const statusNames: Record<SyncStatus, string> = {
   synced: 'synced',
   reconnect: 'reconnect needed',
   offline: 'waiting for a connection',
+  blocked: 'Google refused access — check that the Google Calendar API is turned on and you are a test user',
   'not-connected': 'not connected',
 };
+const couldNotDelete = 'Disconnected. The LostCoin calendar could not be deleted. Delete it in Google Calendar (Settings → the LostCoin calendar → Remove calendar).';
 const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
 
 type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings';
@@ -266,7 +268,8 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
     try {
       const changes = {
         alertTime: String(data.get('Alert time')),
-        googleClientId: String(data.get('Google app ID') ?? '').trim() || undefined,
+        // The app ID is locked while connected (a disabled field sends nothing).
+        ...(settings?.connected ? {} : { googleClientId: String(data.get('Google app ID') ?? '').trim() || undefined }),
       };
       await store.saveSettings(changes);
       setSettings(await store.getSettings());
@@ -284,7 +287,8 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
     {settings ? <>
       <form onSubmit={submit}>
         <Field label="Alert time" type="time" required defaultValue={settings.alertTime} />
-        <Field label="Google app ID" type="text" autoCorrect="off" autoCapitalize="none" spellCheck={false} defaultValue={settings.googleClientId} />
+        <Field label="Google app ID" type="text" autoCorrect="off" autoCapitalize="none" spellCheck={false} defaultValue={settings.googleClientId} disabled={settings.connected} />
+        {settings.connected && <p className="hint">Disconnect Google first to change the app ID.</p>}
         <button type="submit" disabled={busy}>Save settings</button>
         {saved && <p role="status">Settings saved.</p>}
       </form>
@@ -293,6 +297,7 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
         <p className="calendar-status">Calendar: {statusNames[status]}</p>
         {settings.connected ? <>
           <p>Connected to Google Calendar</p>
+          {accessExpired(settings) && <button type="button" onClick={() => void startConnect(store, navigate).catch((e: Error) => setError(e.message))}>Reconnect Google</button>}
           <button type="button" onClick={() => setDisconnecting(true)}>Disconnect Google</button>
         </> : settings.googleClientId
           ? <button type="button" onClick={() => void startConnect(store, navigate).catch((e: Error) => setError(e.message))}>Connect Google</button>
@@ -301,9 +306,10 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
         {disconnecting && <Confirmation type="disconnect" busy={busy} onClose={() => setDisconnecting(false)} onConfirm={() => {
           if (busy) return;
           setBusy(true);
-          void disconnectGoogle(store).then(async ({ calendarDeleted }) => {
+          void disconnectGoogle(store, navigate).then(async ({ calendarDeleted, redirected }) => {
             setSettings(await store.getSettings());
-            setDisconnectMessage(calendarDeleted ? 'Disconnected.' : 'Disconnected. The LostCoin calendar could not be deleted. Delete it in Google Calendar (Settings → the LostCoin calendar → Remove calendar).');
+            if (redirected) return;
+            setDisconnectMessage(calendarDeleted ? 'Disconnected.' : couldNotDelete);
             onSave();
           }).catch((e: Error) => setError(e.message)).finally(() => { setBusy(false); setDisconnecting(false); });
         }} />}
@@ -421,7 +427,10 @@ function LogTable({ item, entries }: { item: Item; entries: Entry[] }) {
 
 const defaultNavigate = (url: string) => window.location.assign(url);
 
-export function App({ store, navigate = defaultNavigate }: { store: Store; navigate?: (url: string) => void }) {
+// Typed loosely so a Vitest mock (which is also constructable) can be passed in tests.
+type Navigate = (url: string) => void;
+export function App({ store, navigate: navigateProp = defaultNavigate }: { store: Store; navigate?: Navigate | (new (...args: any[]) => unknown) }) {
+  const navigate = navigateProp as Navigate;
   const [items, setItems] = useState<Item[]>([]);
   const [logs, setLogs] = useState<Logs>({});
   const [screen, setScreen] = useState<Screen>('home');
@@ -432,6 +441,7 @@ export function App({ store, navigate = defaultNavigate }: { store: Store; navig
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [calendarStatus, setCalendarStatus] = useState<SyncStatus>('not-connected');
+  const [notice, setNotice] = useState('');
   const currentScreen = useRef(screen);
   currentScreen.current = screen;
   const mounted = useRef(false);
@@ -455,7 +465,7 @@ export function App({ store, navigate = defaultNavigate }: { store: Store; navig
         return;
       }
       const status = await syncCalendar(store);
-      if (mounted.current) setCalendarStatus(status !== 'not-connected' && sessionStorage.getItem(silentFailedKey) ? 'reconnect' : status);
+      if (mounted.current) setCalendarStatus(status);
     } catch { /* Sync must never interfere with local saves. */ }
   }
 
@@ -466,11 +476,21 @@ export function App({ store, navigate = defaultNavigate }: { store: Store; navig
     void (async () => {
       const result = await finishConnect(store, location.hash);
       if (result !== 'none') history.replaceState(null, '', location.pathname + location.search);
+      if (result === 'disconnecting') {
+        const { calendarDeleted } = await finishDisconnect(store);
+        if (active) setNotice(calendarDeleted ? 'Disconnected.' : couldNotDelete);
+        return;
+      }
+      if (result === 'disconnect-failed') {
+        if (active) setNotice(couldNotDelete);
+        return;
+      }
       if (!active) return;
-      if (sessionStorage.getItem(silentFailedKey)) setCalendarStatus('reconnect');
+      // A silent renewal was already tried this session without a usable reply: ask the person instead.
+      if (sessionStorage.getItem(silentFailedKey) && result !== 'connected') setCalendarStatus('reconnect');
       await sync(true);
     })().catch(() => {});
-    const online = () => { void sync(); };
+    const online = () => { void sync(currentScreen.current === 'home'); };
     const visible = () => { if (document.visibilityState === 'visible') void sync(currentScreen.current === 'home'); };
     window.addEventListener('online', online);
     document.addEventListener('visibilitychange', visible);
@@ -621,6 +641,7 @@ export function App({ store, navigate = defaultNavigate }: { store: Store; navig
         {title}
       </h1>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
 
       {screen === 'home' && (
         <>

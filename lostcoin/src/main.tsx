@@ -5,7 +5,9 @@ import { openStore } from './storage/store';
 async function start() {
   const root = createRoot(document.getElementById('root')!);
   try {
-    const store = await openStore();
+    const store = await openStore(undefined, {
+      onBlocked: () => root.render(<main><h1>Updating LostCoin</h1><p>LostCoin is open in another tab or window. Close it to finish updating.</p></main>),
+    });
     // Ask the browser not to evict saved items under storage pressure; fine if it declines.
     void navigator.storage?.persist?.().catch(() => {});
     root.render(<App store={store} />);
