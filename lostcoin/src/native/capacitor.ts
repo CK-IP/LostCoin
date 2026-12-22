@@ -18,7 +18,7 @@ export function capacitorNative(): Native {
     async replaceAlerts(alerts) {
       const pending = await LocalNotifications.getPending();
       if (pending.notifications.length) await LocalNotifications.cancel(pending);
-      if (!alerts.length) return;
+      if (!alerts.length || (await LocalNotifications.checkPermissions()).display !== 'granted') return;
       const exact = await exactAlarms() === 'granted';
       await LocalNotifications.schedule({
         notifications: alerts.map(({ id, title, body, at }) => ({

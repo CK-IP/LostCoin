@@ -293,7 +293,7 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
         <button type="submit" disabled={busy}>Save settings</button>
         {saved && <p role="status">Settings saved.</p>}
       </form>
-      {permission === 'denied' && <section>
+      {permission && permission !== 'granted' && <section>
         <h2>Notifications are off</h2>
         <button type="button" onClick={() => {
           void native.requestNotificationPermission().then(refreshPermissions).catch((e: Error) => setError(e.message));
@@ -421,6 +421,7 @@ export function App({ store, native }: { store: Store; native?: Native }) {
   const [loaded, setLoaded] = useState(false);
   const [reminderError, setReminderError] = useState('');
   const [resumed, setResumed] = useState(0);
+  const [permission, setPermission] = useState<Permission>();
   const alertQueue = useRef(Promise.resolve());
   const backHandler = useRef(() => {});
   const heading = useRef<HTMLHeadingElement>(null);
@@ -437,6 +438,10 @@ export function App({ store, native }: { store: Store; native?: Native }) {
     void refresh().catch((e) => setError(e.message));
   }, [store]);
 
+  async function refreshPermission() {
+    if (native) setPermission(await native.notificationPermission());
+  }
+
   function updateAlerts() {
     if (!native) return;
     // Re-read saved data when this update reaches the front of the queue.
@@ -452,8 +457,19 @@ export function App({ store, native }: { store: Store; native?: Native }) {
 
   useEffect(() => {
     if (!native) return;
-    updateAlerts();
+    // Ask once at start (not on resume) when saved items have reminders but permission was never asked.
+    void (async () => {
+      try {
+        const saved = await store.listItems();
+        if (saved.some(item => item.reminders?.length) && await native.notificationPermission() === 'prompt') {
+          await native.requestNotificationPermission();
+        }
+      } catch { /* the home screen reports what it can */ }
+      await refreshPermission().catch(() => {});
+      updateAlerts();
+    })();
     const resume = native.onResume(() => {
+      void refreshPermission().catch(() => {});
       updateAlerts();
       setResumed(value => value + 1);
     });
@@ -511,6 +527,7 @@ export function App({ store, native }: { store: Store; native?: Native }) {
     if (native && item.reminders?.length) {
       try {
         if (await native.notificationPermission() === 'prompt') await native.requestNotificationPermission();
+        await refreshPermission();
       } catch { setReminderError('Reminders could not be updated'); }
     }
     setConfirm(undefined);
@@ -611,6 +628,9 @@ export function App({ store, native }: { store: Store; native?: Native }) {
       </h1>
       {error && <p role="alert">{error}</p>}
       {reminderError && <p role="alert">{reminderError}</p>}
+      {screen === 'home' && permission && permission !== 'granted' && items.some(item => item.reminders?.length) && (
+        <p role="alert">Notifications are off. Open Settings to turn them on.</p>
+      )}
 
       {screen === 'home' && (
         <>

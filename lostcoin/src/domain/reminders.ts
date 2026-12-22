@@ -36,8 +36,28 @@ export function plannedAlerts(
       }
     }
   }
-  return alerts.sort((a, b) => a.at - b.at || a.itemId.localeCompare(b.itemId) || a.daysBefore - b.daysBefore || a.date.localeCompare(b.date))
-    .slice(0, limit).map((alert, index) => ({ ...alert, id: index + 1 }));
+  const sorted = alerts.sort((a, b) => a.at - b.at || a.itemId.localeCompare(b.itemId) || a.daysBefore - b.daysBefore || a.date.localeCompare(b.date))
+    .slice(0, limit);
+  // Each alert keeps the same id in every plan; a clash is settled by walking to the next free id in key order.
+  const withKey = sorted.map((alert) => ({ alert, key: `${alert.itemId}|${alert.date}|${alert.daysBefore}` }));
+  const taken = new Set<number>();
+  const ids = new Map<string, number>();
+  for (const { key } of [...withKey].sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))) {
+    let id = stableId(key);
+    while (taken.has(id)) id = id % ID_MAX + 1;
+    taken.add(id);
+    ids.set(key, id);
+  }
+  return withKey.map(({ alert, key }) => ({ ...alert, id: ids.get(key)! }));
+}
+
+const ID_MAX = 2147483647;
+
+// FNV-1a over the key, folded into 1..2^31-1 (never 0).
+function stableId(key: string): number {
+  let hash = 0x811c9dc5;
+  for (const byte of new TextEncoder().encode(key)) hash = Math.imul(hash ^ byte, 0x01000193) >>> 0;
+  return (hash % ID_MAX) + 1;
 }
 
 function dueDates(
