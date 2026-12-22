@@ -1,20 +1,31 @@
 // Pages load network-first, so a new release is picked up when online; the
 // cached copy is the offline fallback. Bump the version to drop old caches.
-const CACHE = 'lostcoin-shell-v1';
-const base = new URL('./', self.location.href);
-const shell = new URL('index.html', base).href;
-const isAppPage = url => url.pathname === base.pathname || url.href === shell;
+const CACHE = 'lostcoin-shell-v2';
+const base = new URL('./', self.location);
+const shell = base.href;
+const isAppPage = url => url.origin === base.origin &&
+  (url.pathname === base.pathname || url.pathname === new URL('index.html', base).pathname);
+
+// Redirected responses cannot be used for offline navigation in every browser.
+async function shellCopy(response) {
+  if (!response.redirected) return response.clone();
+  return new Response(await response.blob(), {
+    status: response.status,
+    statusText: response.statusText,
+    headers: response.headers,
+  });
+}
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     const response = await fetch(shell, { cache: 'reload' });
     if (!response.ok) throw new Error('App shell could not be cached');
     const html = await response.clone().text();
-    await cache.put(shell, response);
+    await cache.put(shell, await shellCopy(response));
     // Vite writes hashed script and stylesheet paths into the built HTML.
     const assets = [...html.matchAll(/(?:src|href)=["']([^"']+)["']/g)]
-      .map(match => new URL(match[1], shell))
-      .filter(url => url.origin === base.origin);
+      .map(match => new URL(match[1], base))
+      .filter(url => url.origin === base.origin && !isAppPage(url));
     await cache.addAll(assets.map(url => url.href));
     await self.skipWaiting();
   })());
@@ -28,16 +39,16 @@ self.addEventListener('activate', event => {
 });
 self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET' || new URL(event.request.url).origin !== base.origin) return;
+  if (event.request.mode === 'navigate' && !isAppPage(new URL(event.request.url))) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE);
     if (event.request.mode === 'navigate') {
-      const appPage = isAppPage(new URL(event.request.url));
       try {
         const page = await fetch(event.request);
-        if (appPage && page.ok) await cache.put(shell, page.clone());
+        if (page.ok) await cache.put(shell, await shellCopy(page.clone()));
         return page;
       } catch {
-        return (appPage && (await cache.match(shell))) || Response.error();
+        return (await cache.match(shell)) || Response.error();
       }
     }
     // Built assets have hashed names, so a cached copy never goes stale.

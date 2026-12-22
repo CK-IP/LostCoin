@@ -1,6 +1,20 @@
 # LostCoin
 
-A phone-first, local web app for credits, packs, balances, subscriptions, inventory, and maintenance. Data stays in this browser on this device. The production app opens offline after its first online visit and successful service worker installation. Fixed and rolling schedules are calculated locally; no sync yet; home-screen manifest and icon polish belong to issue #3.
+A phone-first, local web app for credits, packs, balances, subscriptions, inventory, and maintenance. Data stays in this browser on this device. Fixed and rolling schedules are calculated locally; no sync yet.
+
+## Install on your Android phone
+
+1. Open https://ck-ip.github.io/LostCoin/ in Chrome.
+2. Tap **Install** or **Add to Home screen** in Chrome's menu and follow the prompt.
+3. Open LostCoin from its icon.
+
+LostCoin works offline after the first visit finishes loading. New versions arrive on their own next time you're online. Your items stay on the phone, including when the app updates.
+
+To check it on your phone: install, turn on airplane mode, record a spend, then close and reopen LostCoin to see that it stayed saved.
+
+## Publishing
+
+Every push to `main` runs the full checks and publishes `lostcoin/dist` to GitHub Pages through `.github/workflows/pages.yml`. In the repository's Pages settings, select **GitHub Actions** as the source before the first run. The workflow can also be run manually.
 
 ## Stack
 
@@ -14,6 +28,7 @@ From `lostcoin/`:
 - `npm run dev` — development server.
 - `npm run build` — production output in `dist/`.
 - `npm run preview` — serve the production build locally.
+- `npm run icons` — regenerate the local PNG icons with Node (no extra dependencies).
 - `npm test` — type check source and tests, then run Vitest (build first for the build checks).
 
 From the repository root, run the full check: `sh lostcoin/test.sh`. It runs npm ci, the production build, TypeScript, and all tests.
