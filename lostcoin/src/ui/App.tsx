@@ -20,6 +20,9 @@ import {
   remaining,
   REMINDER_OPTIONS,
   normalizeReminders,
+  reminderLabel,
+  groupKey,
+  canonicalGroup,
   repeatOptions,
   scheduleFromChoice,
   sortForHome,
@@ -88,7 +91,7 @@ function SelectField({ label, value, options, onChange }: {
   </div>;
 }
 
-function ItemForm({ item, groups, reminders, onSave, onCancel }: { item?: Item; groups: string[]; reminders: boolean; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
+function ItemForm({ item, items, reminders, onSave, onCancel }: { item?: Item; items: Item[]; reminders: boolean; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
   const [kind, setKind] = useState<Kind>(item?.kind ?? 'credit');
   const [choice, setChoice] = useState<ScheduleChoice>(() => choiceFromSchedule(item));
   const choose = (change: Partial<ScheduleChoice>) => setChoice((current) => ({ ...current, ...change }));
@@ -112,8 +115,7 @@ function ItemForm({ item, groups, reminders, onSave, onCancel }: { item?: Item; 
     const optional = (key: string) => text(key) || undefined;
     setBusy(true);
     try {
-      const group = text('Group').trim();
-      const values: Omit<Item, 'id'> = { kind, group: groups.find(existing => groupKey(existing) === groupKey(group)) ?? group, name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
+      const values: Omit<Item, 'id'> = { kind, group: canonicalGroup(text('Group'), items), name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
       if (reminders) values.reminders = chosenReminders;
       if (hasAmount(kind)) {
         values.start = parseAmount(kind, text('Amount'));
@@ -141,6 +143,7 @@ function ItemForm({ item, groups, reminders, onSave, onCancel }: { item?: Item; 
   }
 
   const inputMode = isMoney(kind) ? 'decimal' : 'numeric';
+  const groups = [...new Map(items.filter(i => i.group).map(i => [groupKey(i.group), i.group!])).values()];
   return (
     <form onSubmit={submit} aria-label={item ? 'Edit item' : 'New Coin'}>
       <p className="hint">Required: name, plus amount and unit or subscription details where shown.</p>
@@ -226,7 +229,7 @@ function ItemForm({ item, groups, reminders, onSave, onCancel }: { item?: Item; 
           <summary>Reminders: {chosenReminders.length ? chosenReminders.map(reminderLabel).join(', ') : 'none'}</summary>
           {REMINDER_OPTIONS.map(day => (
             <div className="checkbox-field" key={day}>
-              <input id={`${remindersId}-${day}`} type="checkbox" name="reminders" value={day}
+              <input id={`${remindersId}-${day}`} type="checkbox"
                 checked={chosenReminders.includes(day)} onChange={event => setChosenReminders(current =>
                   normalizeReminders(event.target.checked ? [...current, day] : current.filter(value => value !== day)))} />
               <label htmlFor={`${remindersId}-${day}`}>{reminderLabel(day)} before</label>
@@ -358,8 +361,6 @@ function Confirmation({ type, busy, onConfirm, onClose }: { type: Confirm['type'
   );
 }
 
-const groupKey = (group?: string) => group?.trim().toLowerCase() ?? '';
-const reminderLabel = (day: number | 'month') => day === 'month' ? '1 month' : `${day} ${day === 1 ? 'day' : 'days'}`;
 const typeIcons = { credit: Repeat2, pack: PlayingCardsFan, balance: Scale, subscription: SquarePen, inventory: Blocks, maintenance: Engine };
 
 function ItemCard({ item, log, onOpen }: { item: Item; log: Entry[]; onOpen: (item: Item) => void }) {
@@ -378,21 +379,26 @@ function HomeList({ items, logs, loaded, onOpen, onFolder }: { items: Item[]; lo
     <h2>Keep track of the things you have.</h2>
     <p>Add a credit, class pack, gift balance, subscription, supplies, or a task to maintain.</p>
   </section>;
-  const sorted = sortForHome(items, logs);
-  const seen = new Set<string>();
-  return <ul className="items" role="list">{sorted.map(item => {
-    const key = groupKey(item.group);
-    const members = key && onFolder ? sorted.filter(member => groupKey(member.group) === key) : [];
-    if (members.length >= 2) {
-      if (seen.has(key)) return null;
-      seen.add(key);
-      const status = statusText(item, logs[item.id] ?? []);
-      return <li key={`group-${key}`}><button type="button" className="item" onClick={() => onFolder?.(item.group!.trim())}>
-        <Folder aria-hidden="true" /><strong>{item.group!.trim()}</strong><span>{members.length} items</span>
-        <small>{item.name} {status.charAt(0).toLowerCase() + status.slice(1)}</small>
-      </button></li>;
+  // One row per loose item, or per group of 2+ (placed where its first member sorts).
+  const rows: Item[][] = [];
+  const byGroup = new Map<string, Item[]>();
+  for (const item of sortForHome(items, logs)) {
+    const key = onFolder ? groupKey(item.group) : '';
+    const row = key && byGroup.get(key);
+    if (row) row.push(item);
+    else {
+      const fresh = [item];
+      rows.push(fresh);
+      if (key) byGroup.set(key, fresh);
     }
-    return <li key={item.id}><ItemCard item={item} log={logs[item.id] ?? []} onOpen={onOpen} /></li>;
+  }
+  return <ul className="items" role="list">{rows.map(([first, ...rest]) => {
+    if (!rest.length) return <li key={first.id}><ItemCard item={first} log={logs[first.id] ?? []} onOpen={onOpen} /></li>;
+    const status = statusText(first, logs[first.id] ?? []);
+    return <li key={`group-${groupKey(first.group)}`}><button type="button" className="item" onClick={() => onFolder?.(first.group!)}>
+      <Folder aria-hidden="true" /><strong>{first.group}</strong><span>{rest.length + 1} items</span>
+      <small>{first.name} {status.charAt(0).toLowerCase() + status.slice(1)}</small>
+    </button></li>;
   })}</ul>;
 }
 
@@ -530,7 +536,6 @@ export function App({ store, native }: { store: Store; native?: Native }) {
     document.title = `${title} | LostCoin`;
   }, [title]);
 
-  const groups = [...new Map(items.filter(item => groupKey(item.group)).map(item => [groupKey(item.group), item.group!.trim()])).values()];
   const members = items.filter(item => groupKey(item.group) === groupKey(folder));
   const entries = selected ? logs[selected.id] ?? [] : [];
 
@@ -699,10 +704,8 @@ export function App({ store, native }: { store: Store; native?: Native }) {
 
       {screen === 'folder' && <HomeList items={members} logs={logs} loaded={loaded} onOpen={item => { setSelected(item); setScreen('detail'); }} />}
       {screen === 'edit-group' && folder && <GroupForm group={folder} onSave={async name => {
-        const trimmed = name.trim();
-        const existing = items.find(item => groupKey(item.group) !== groupKey(folder) && groupKey(item.group) === groupKey(trimmed));
-        const renamed = existing?.group?.trim() ?? trimmed;
-        for (const member of members) await store.saveItem(updateItem(member, { group: renamed }));
+        const renamed = canonicalGroup(name, items, folder);
+        await store.saveItems(members.map(member => updateItem(member, { group: renamed })));
         setFolder(renamed || undefined);
         setScreen(renamed ? 'folder' : 'home');
         await reloadAfterSave();
@@ -711,7 +714,7 @@ export function App({ store, native }: { store: Store; native?: Native }) {
       {screen === 'settings' && native && <SettingsForm store={store} native={native} resumed={resumed} onSave={updateAlerts} />}
 
       {(screen === 'add' || screen === 'edit') && (
-        <ItemForm groups={groups} reminders={!!native} key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
+        <ItemForm items={items} reminders={!!native} key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
       )}
 
       {screen === 'detail' && selected && (

@@ -25,9 +25,10 @@ export function plannedAlerts(
   const alerts: Omit<PlannedAlert, 'id'>[] = [];
   for (const { item, entries } of list) {
     if (!item.reminders?.length) continue;
+    const reminders = normalizeReminders(item.reminders);
     for (const { date, title } of dueDates(item, entries, today)) {
       const day = Temporal.PlainDate.from(date);
-      for (const daysBefore of normalizeReminders(item.reminders)) {
+      for (const daysBefore of reminders) {
         const at = day.subtract(daysBefore === 'month' ? { months: 1 } : { days: daysBefore }, { overflow: 'constrain' })
           .toZonedDateTime({ timeZone, plainTime: alertTime }).epochMilliseconds;
         if (at <= now) continue;

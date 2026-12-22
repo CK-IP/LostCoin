@@ -10,11 +10,20 @@ export type Reminder = (typeof REMINDER_OPTIONS)[number];
 export const reminderRank = (reminder: Reminder): number => reminder === 'month' ? 31 : reminder;
 // Older phone records used 28 days for the month choice.
 export function normalizeReminders(values: readonly (number | string)[]): Reminder[] {
-  const normalized = values.map(value => value === 28 ? 'month' : value);
+  const normalized = Array.isArray(values) ? values.map(value => value === 28 ? 'month' : value) : [undefined];
   if (normalized.some(value => !(REMINDER_OPTIONS as readonly unknown[]).includes(value))) {
     throw new Error('Choose reminders from 1, 3, 7, 14 days or 1 month.');
   }
   return [...new Set(normalized as Reminder[])].sort((a, b) => reminderRank(a) - reminderRank(b));
+}
+export const reminderLabel = (reminder: Reminder) => reminder === 'month' ? '1 month' : `${reminder} ${reminder === 1 ? 'day' : 'days'}`;
+
+// Group names match trimmed and ignoring capital letters.
+export const groupKey = (group?: string) => group?.trim().toLowerCase() ?? '';
+// The spelling already used by another item for this group (other than in `except`), else the name as typed.
+export function canonicalGroup(name: string, items: readonly Item[], except?: string): string {
+  const key = groupKey(name);
+  return items.find(item => groupKey(item.group) === key && key !== groupKey(except))?.group ?? name.trim();
 }
 
 export const kinds = ['credit', 'pack', 'balance', 'subscription', 'inventory', 'maintenance'] as const;
@@ -213,7 +222,6 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
   const item: Item = { id, kind, name: input.name.trim() };
   if (input.group?.trim()) item.group = input.group.trim();
   if (input.reminders !== undefined) {
-    if (!Array.isArray(input.reminders)) throw new Error('Choose reminders from 1, 3, 7, 14 days or 1 month.');
     const reminders = normalizeReminders(input.reminders);
     if (reminders.length) item.reminders = reminders;
   }

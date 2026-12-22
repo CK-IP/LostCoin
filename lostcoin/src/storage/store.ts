@@ -14,6 +14,7 @@ export interface Store {
   getSettings(): Promise<Settings>;
   saveSettings(changes: Partial<Settings>): Promise<void>;
   saveItem(item: Item): Promise<void>;
+  saveItems(items: readonly Item[]): Promise<void>; // all or nothing
   listItems(): Promise<Item[]>;
   deleteItem(id: string): Promise<void>;
   addEntry(entry: Entry): Promise<void>;
@@ -49,6 +50,10 @@ export async function openStore(dbName = 'lostcoin', { onBlocked, onClosed }: { 
       await tx.done;
     },
     async saveItem(item) { await db.put('items', pick(item, ITEM_FIELDS)); },
+    async saveItems(items) {
+      const tx = db.transaction('items', 'readwrite');
+      await Promise.all([...items.map(item => tx.store.put(pick(item, ITEM_FIELDS))), tx.done]);
+    },
     listItems: () => db.getAll('items'),
     async deleteItem(id) {
       const tx = db.transaction(['items', 'entries'], 'readwrite');
