@@ -31,6 +31,7 @@ const writeAndroid = (folder, file, content) => {
 // Extend the coin beyond the launcher's visible 72-unit circle (outer radius about 38).
 const foreground = `<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
   <svg x="13.5" y="13.5" width="81" height="81" viewBox="0 0 128 128">
+    <rect x="50" y="50" width="28" height="28" rx="4" fill="#083B30"/>
     ${drawing('coin.svg').replace(/^[\s\S]*?<svg[^>]*>/, '').replace(/<\/svg>\s*$/, '')}
   </svg>
 </svg>`;
