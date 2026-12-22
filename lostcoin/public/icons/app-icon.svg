@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="-16 -16 160 160"
+     role="img" aria-labelledby="title desc">
+  <title id="title">LostCoin app icon</title>
+  <desc id="desc">A gold coin with four dark green marks around a square opening on a deep green background.</desc>
+  <rect x="-16" y="-16" width="160" height="160" fill="#083B30"/>
+  <g fill="none" stroke-width="20">
+    <circle cx="64" cy="64" r="50" stroke="#FFB61F"/>
+    <path d="M14 64A50 50 0 0 1 107.301 39" stroke="#FFE37D"/>
+  </g>
+  <path fill="#FFD03D" fill-rule="evenodd"
+        d="M64 14.5a49.5 49.5 0 1 1 0 99a49.5 49.5 0 1 1 0-99Z
+           M54 50a4 4 0 0 0-4 4v20a4 4 0 0 0 4 4h20a4 4 0 0 0 4-4V54a4 4 0 0 0-4-4Z"/>
+  <g fill="none" stroke="#083B30" stroke-width="5.2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M64 25V40M54 30H74M64 30Q59 37 51 40M64 30Q69 37 77 40"/>
+    <path d="M25 64H40M27 56L33 64L27 72M33 64Q36 57 40 52M33 64Q36 71 40 76"/>
+    <path d="M88 52H100M88 64H103M88 76H100M95 52V76"/>
+    <path d="M64 88V96M54 88Q60 95 73 102M74 88Q68 95 55 102"/>
+  </g>
+</svg>

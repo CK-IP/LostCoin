@@ -28,7 +28,7 @@ From `lostcoin/`:
 - `npm run dev` — development server.
 - `npm run build` — production output in `dist/`.
 - `npm run preview` — serve the production build locally.
-- `npm run icons` — regenerate the local PNG icons with Node (no extra dependencies).
+- `npm run icons` — redraw the PNG icons from the coin drawings in `public/icons` (`app-icon.svg`, `coin.svg`).
 - `npm test` — type check source and tests, then run Vitest (build first for the build checks).
 
 From the repository root, run the full check: `sh lostcoin/test.sh`. It runs npm ci, the production build, TypeScript, and all tests.
