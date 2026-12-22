@@ -17,6 +17,7 @@ import {
   parseAmount,
   planEntry,
   remaining,
+  REMINDER_DAYS,
   repeatOptions,
   scheduleFromChoice,
   sortForHome,
@@ -32,7 +33,9 @@ import {
   type Schedule,
   type ScheduleChoice,
 } from '../domain/items';
-import type { Store } from '../storage/store';
+import { plannedAlerts } from '../domain/reminders';
+import type { Native, Permission } from '../native/native';
+import type { Settings, Store } from '../storage/store';
 import './app.css';
 import coinUrl from './coin.svg'; // small, so Vite inlines it: the top bar shows it offline too
 
@@ -46,7 +49,7 @@ const kindNames: Record<Kind, string> = {
 };
 const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
 
-type Screen = 'home' | 'add' | 'detail' | 'edit';
+type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings';
 type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
 type Logs = Record<string, Entry[]>;
 
@@ -77,7 +80,7 @@ function SelectField({ label, value, options, onChange }: {
   </div>;
 }
 
-function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
+function ItemForm({ item, reminders, onSave, onCancel }: { item?: Item; reminders: boolean; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
   const [kind, setKind] = useState<Kind>(item?.kind ?? 'credit');
   const [choice, setChoice] = useState<ScheduleChoice>(() => choiceFromSchedule(item));
   const choose = (change: Partial<ScheduleChoice>) => setChoice((current) => ({ ...current, ...change }));
@@ -88,6 +91,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const kindId = useId();
+  const remindersId = useId();
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -99,6 +103,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
     setBusy(true);
     try {
       const values: Omit<Item, 'id'> = { kind, name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
+      if (reminders) values.reminders = data.getAll('reminders').map(Number);
       if (hasAmount(kind)) {
         values.start = parseAmount(kind, text('Starting amount'));
         values.expiration = optional('Expiration');
@@ -202,6 +207,15 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
       )}
       {hasAmount(kind) && <Field label="Expiration" type="date" defaultValue={item?.expiration} />}
       {showsNextDue && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
+      {reminders && <fieldset className="reminders">
+        <legend>Reminders</legend>
+        {REMINDER_DAYS.map(day => (
+          <div className="checkbox-field" key={day}>
+            <input id={`${remindersId}-${day}`} type="checkbox" name="reminders" value={day} defaultChecked={item?.reminders?.includes(day) ?? false} />
+            <label htmlFor={`${remindersId}-${day}`}>{day} {day === 1 ? 'day' : 'days'} before</label>
+          </div>
+        ))}
+      </fieldset>}
       <Field label="Notes" multiline defaultValue={item?.notes} />
       {error && (
         <p role="alert" tabIndex={-1} ref={errorRef}>
@@ -218,6 +232,71 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
       </div>
     </form>
   );
+}
+
+function SettingsForm({ store, native, resumed, onSave }: { store: Store; native: Native; resumed: number; onSave: () => void }) {
+  const [settings, setSettings] = useState<Settings>();
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [permission, setPermission] = useState<Permission>();
+  const [exact, setExact] = useState<'granted' | 'denied'>();
+
+  async function refreshPermissions() {
+    const [permission, exact] = await Promise.all([native.notificationPermission(), native.exactAlarms()]);
+    setPermission(permission);
+    setExact(exact);
+  }
+
+  useEffect(() => {
+    let active = true;
+    void refreshPermissions().catch((e: Error) => setError(e.message));
+    void store.getSettings().then(value => {
+      if (active) setSettings(value);
+    }).catch((e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [store, native, resumed]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setSaved(false);
+    setError('');
+    try {
+      await store.saveSettings({ alertTime: String(data.get('Alert time')) });
+      setSettings(await store.getSettings());
+      setSaved(true);
+      onSave();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {settings ? <>
+      <form onSubmit={submit}>
+        <Field label="Alert time" type="time" required defaultValue={settings.alertTime} />
+        <button type="submit" disabled={busy}>Save settings</button>
+        {saved && <p role="status">Settings saved.</p>}
+      </form>
+      {permission === 'denied' && <section>
+        <h2>Notifications are off</h2>
+        <button type="button" onClick={() => {
+          void native.requestNotificationPermission().then(refreshPermissions).catch((e: Error) => setError(e.message));
+        }}>Ask again</button>
+        <p>In your phone's Settings, open Apps › LostCoin › Notifications and turn them on.</p>
+      </section>}
+      {exact === 'denied' && <section>
+        <h2>Alerts may come late</h2>
+        <button type="button" onClick={() => { void native.openExactAlarmSetting().catch((e: Error) => setError(e.message)); }}>Open Alarms &amp; reminders</button>
+      </section>}
+    </> : <p>Opening settings…</p>}
+  </>;
 }
 
 const negativeText = {
@@ -321,7 +400,7 @@ function LogTable({ item, entries }: { item: Item; entries: Entry[] }) {
   );
 }
 
-export function App({ store }: { store: Store }) {
+export function App({ store, native }: { store: Store; native?: Native }) {
   const [items, setItems] = useState<Item[]>([]);
   const [logs, setLogs] = useState<Logs>({});
   const [screen, setScreen] = useState<Screen>('home');
@@ -331,6 +410,10 @@ export function App({ store }: { store: Store }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [reminderError, setReminderError] = useState('');
+  const [resumed, setResumed] = useState(0);
+  const alertQueue = useRef(Promise.resolve());
+  const backHandler = useRef(() => {});
   const heading = useRef<HTMLHeadingElement>(null);
   const directionId = useId();
 
@@ -347,8 +430,32 @@ export function App({ store }: { store: Store }) {
     void refresh().catch((e) => setError(e.message));
   }, [store]);
 
+  function updateAlerts() {
+    if (!native) return;
+    // Re-read saved data when this update reaches the front of the queue.
+    alertQueue.current = alertQueue.current.then(async () => {
+      const [items, entries, settings] = await Promise.all([store.listItems(), store.listAllEntries(), store.getSettings()]);
+      await native.replaceAlerts(plannedAlerts(items.map(item => ({ item, entries: entries.filter(entry => entry.itemId === item.id) })), {
+        now: Date.now(), alertTime: settings.alertTime, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+      }));
+      setReminderError('');
+    }).catch(() => setReminderError('Reminders could not be updated'));
+  }
+
+  useEffect(() => {
+    if (!native) return;
+    updateAlerts();
+    const resume = native.onResume(() => {
+      updateAlerts();
+      setResumed(value => value + 1);
+    });
+    const back = native.onBackButton(() => backHandler.current());
+    return () => { resume(); back(); };
+  }, [store, native]);
+
   const titles: Record<Screen, string> = {
     home: 'What’s left',
+    settings: 'Settings',
     add: 'Add item',
     edit: 'Edit item',
     detail: selected?.name ?? 'Item',
@@ -369,12 +476,20 @@ export function App({ store }: { store: Store }) {
   }
 
   function goBack() {
-    if (screen === 'edit') setScreen('detail');
+    if (confirm) setConfirm(undefined);
+    else if (screen === 'edit') setScreen('detail');
+    else if (action) setAction(undefined);
     else goHome();
   }
 
+  backHandler.current = () => {
+    if (screen === 'home' && !confirm) native?.exitApp();
+    else goBack();
+  };
+
   // After a successful write the screen moves on first, so a failed reload can't invite a duplicate save.
   async function reloadAfterSave() {
+    updateAlerts();
     try {
       await refresh();
     } catch {
@@ -384,6 +499,11 @@ export function App({ store }: { store: Store }) {
 
   async function commitItem(item: Item) {
     await store.saveItem(item);
+    if (native && item.reminders?.length) {
+      try {
+        if (await native.notificationPermission() === 'prompt') await native.requestNotificationPermission();
+      } catch { setReminderError('Reminders could not be updated'); }
+    }
     setConfirm(undefined);
     if (screen === 'edit') {
       setSelected(item);
@@ -481,11 +601,15 @@ export function App({ store }: { store: Store }) {
         {title}
       </h1>
       {error && <p role="alert">{error}</p>}
+      {reminderError && <p role="alert">{reminderError}</p>}
 
       {screen === 'home' && (
         <>
           <p className="intro">A little less to keep in your head.</p>
-          <button onClick={() => setScreen('add')}>Add item</button>
+          <div className="actions">
+            <button onClick={() => setScreen('add')}>Add item</button>
+            {native && <button className="secondary" onClick={() => setScreen('settings')}>Settings</button>}
+          </div>
           <HomeList
             items={items}
             logs={logs}
@@ -498,8 +622,10 @@ export function App({ store }: { store: Store }) {
         </>
       )}
 
+      {screen === 'settings' && native && <SettingsForm store={store} native={native} resumed={resumed} onSave={updateAlerts} />}
+
       {(screen === 'add' || screen === 'edit') && (
-        <ItemForm key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
+        <ItemForm reminders={!!native} key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
       )}
 
       {screen === 'detail' && selected && (

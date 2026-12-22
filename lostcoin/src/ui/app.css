@@ -54,3 +54,9 @@ dialog::backdrop { background: #122d26a6; overflow: hidden; overscroll-behavior:
 @media (forced-colors: active) { button, .item, .overview { border: 1px solid ButtonText; } }
 
 [data-expired="true"] { opacity: .6; }
+
+.reminders { border: 1px solid #708177; border-radius: .65rem; margin: 1.1rem 0; padding: .75rem 1rem; }
+.reminders legend { font-weight: 650; padding-inline: .3rem; }
+.checkbox-field { display: flex; align-items: center; gap: .75rem; min-block-size: 3rem; }
+.checkbox-field input { inline-size: 1.25rem; block-size: 1.25rem; min-block-size: 0; margin: 0; flex-shrink: 0; }
+.checkbox-field label { padding-block: .6rem; cursor: pointer; }
