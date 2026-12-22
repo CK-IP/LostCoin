@@ -115,7 +115,7 @@ function ItemForm({ item, items, reminders, onSave, onCancel }: { item?: Item; i
     const optional = (key: string) => text(key) || undefined;
     setBusy(true);
     try {
-      const values: Omit<Item, 'id'> = { kind, group: canonicalGroup(text('Group'), items), name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
+      const values: Omit<Item, 'id'> = { kind, group: canonicalGroup(text('Group'), items.filter(other => other.id !== item?.id)), name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
       if (reminders) values.reminders = chosenReminders;
       if (hasAmount(kind)) {
         values.start = parseAmount(kind, text('Amount'));
