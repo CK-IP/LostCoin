@@ -10,7 +10,7 @@
 //   android:allowBackup="true" (the person's choice: Android's own backup, switched in the phone's Settings).
 //   app/build.gradle: applicationId 'io.github.ckip.lostcoin'; no Google services plugin or google-services.json;
 //   release signing read only from environment variables (no passwords or key files in the repo).
-//   Launcher icon: adaptive icon with the coin in front of the dark green #083B30.
+//   Launcher icon: adaptive icon; the splash screen colour stays the dark green #083B30 (gold icon: issue #12).
 // - No signing key, key store or key properties file is tracked anywhere; .gitignore blocks them.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
@@ -82,7 +82,7 @@ describe('the Android build', () => {
     expect(text).not.toMatch(/keyPassword\s+['"][^'"]+['"]/);
   });
 
-  it('draws the launcher icon as the coin on dark green', () => {
+  it('keeps the splash screen and status bar dark green', () => {
     const adaptive = read(android, 'app', 'src', 'main', 'res', 'mipmap-anydpi-v26', 'ic_launcher.xml');
     expect(adaptive).toContain('<adaptive-icon');
     const background = read(android, 'app', 'src', 'main', 'res', 'values', 'ic_launcher_background.xml');

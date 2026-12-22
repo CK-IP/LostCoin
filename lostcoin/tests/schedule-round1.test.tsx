@@ -158,7 +158,7 @@ describe('round 1 — "Every" has a sensible limit', () => {
   it('the Every field says its maximum', async () => {
     const user = userEvent.setup();
     render(<App store={store} />);
-    await user.click(await screen.findByRole('button', { name: 'Add item' }));
+    await user.click(await screen.findByRole('button', { name: 'New Coin' }));
     await user.selectOptions(screen.getByLabelText('Repeats'), 'custom');
     expect(screen.getByLabelText('Every')).toHaveAttribute('max', '1000');
   });

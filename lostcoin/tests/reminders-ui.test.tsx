@@ -13,7 +13,7 @@
 //   plannedAlerts(all items and entries, { now: Date.now(), alertTime from settings, timeZone: the phone's zone }).
 //   Updates never overlap: a later update is applied after an earlier one finishes. If an update fails, the
 //   change is still saved and the screen shows "Reminders could not be updated".
-// - Item form: a group "Reminders" with checkboxes "1 day before" … "28 days before"; a new item has none.
+// - Item form: a group "Reminders" with checkboxes "1 day before" … "14 days before", "1 month before"; a new item has none.
 //   Saving an item with reminders asks for notification permission when it is still 'prompt'.
 // - Home: button "Settings" → heading "Settings", time field "Alert time" (default 09:00), button "Save settings".
 //   Notifications denied → text "Notifications are off", button "Ask again", and the steps
@@ -32,7 +32,7 @@ import { createItem, planEntry, type Item } from '../src/domain/items';
 import { plannedAlerts, type PlannedAlert } from '../src/domain/reminders';
 import type { Native, Permission } from '../src/native/native';
 
-const DAYS = ['1 day before', '3 days before', '7 days before', '14 days before', '28 days before'];
+const DAYS = ['1 day before', '3 days before', '7 days before', '14 days before', '1 month before'];
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 let n = 0;
 let store: Store;
@@ -162,7 +162,7 @@ describe('the web version (criterion 14)', () => {
   it('shows no Settings button and no Reminders group', async () => {
     const user = userEvent.setup();
     render(<App store={store} />);
-    await user.click(await screen.findByRole('button', { name: 'Add item' }));
+    await user.click(await screen.findByRole('button', { name: 'New Coin' }));
     expect(screen.queryByRole('group', { name: 'Reminders' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Settings' })).not.toBeInTheDocument();
   });
@@ -173,13 +173,13 @@ describe('reminders on the item form (criterion 8)', () => {
     const f = fakeNative({ perm: 'prompt', grantOnRequest: 'granted' });
     const user = userEvent.setup();
     render(<App store={store} native={f.native} />);
-    await user.click(await screen.findByRole('button', { name: 'Add item' }));
+    await user.click(await screen.findByRole('button', { name: 'New Coin' }));
     const group = screen.getByRole('group', { name: 'Reminders' });
     for (const label of DAYS) expect(within(group).getByRole('checkbox', { name: label })).not.toBeChecked();
 
-    await user.selectOptions(screen.getByLabelText('Kind'), 'credit');
+    await user.selectOptions(screen.getByLabelText('Type'), 'credit');
     await user.type(screen.getByLabelText('Name'), 'Amex dining');
-    await user.type(screen.getByLabelText('Starting amount'), '100');
+    await user.type(screen.getByLabelText('Amount'), '100');
     await user.selectOptions(screen.getByLabelText('Repeats'), 'monthly');
     await user.click(within(group).getByRole('checkbox', { name: '14 days before' }));
     await user.click(within(group).getByRole('checkbox', { name: '3 days before' }));
@@ -341,13 +341,13 @@ describe('the phone Back button (criterion 16)', () => {
     const user = userEvent.setup();
     render(<App store={store} native={f.native} />);
     await screen.findByRole('button', { name: /Amex dining/ });
-    const home = () => screen.findByRole('button', { name: 'Add item' });
+    const home = () => screen.findByRole('button', { name: 'New Coin' });
 
     await user.click(await home());
-    expect(screen.getByRole('form', { name: 'Add item' })).toBeInTheDocument();
+    expect(screen.getByRole('form', { name: 'New Coin' })).toBeInTheDocument();
     f.back!();
     await home();
-    expect(screen.queryByRole('form', { name: 'Add item' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'New Coin' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /Amex dining/ }));
     await screen.findByRole('button', { name: 'Edit item' });

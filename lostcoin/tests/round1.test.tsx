@@ -41,10 +41,10 @@ describe('round 1 — a negative starting amount is refused', () => {
   it('the add form shows an error and saves nothing', async () => {
     const user = userEvent.setup();
     render(<App store={store} />);
-    await user.click(await screen.findByRole('button', { name: 'Add item' }));
-    await user.selectOptions(screen.getByLabelText('Kind'), 'balance');
+    await user.click(await screen.findByRole('button', { name: 'New Coin' }));
+    await user.selectOptions(screen.getByLabelText('Type'), 'balance');
     await user.type(screen.getByLabelText('Name'), 'Gift');
-    await user.type(screen.getByLabelText('Starting amount'), '-50');
+    await user.type(screen.getByLabelText('Amount'), '-50');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(await store.listItems()).toEqual([]);
@@ -57,7 +57,7 @@ describe('round 1 — editing the starting amount below what was spent warns fir
     const user = await open('Home Depot');
     const edit = async () => {
       await user.click(screen.getByRole('button', { name: 'Edit item' }));
-      const field = screen.getByLabelText('Starting amount');
+      const field = screen.getByLabelText('Amount');
       await user.clear(field);
       await user.type(field, '10');
       await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -68,8 +68,8 @@ describe('round 1 — editing the starting amount below what was spent warns fir
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect((await store.listItems())[0].start).toBe(15000);
 
-    if (!screen.queryByLabelText('Starting amount')) await user.click(screen.getByRole('button', { name: 'Edit item' }));
-    const field = screen.getByLabelText('Starting amount');
+    if (!screen.queryByLabelText('Amount')) await user.click(screen.getByRole('button', { name: 'Edit item' }));
+    const field = screen.getByLabelText('Amount');
     await user.clear(field);
     await user.type(field, '10');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -84,7 +84,7 @@ describe('round 1 — editing the starting amount below what was spent warns fir
     await seedCard();
     const user = await open('Home Depot');
     await user.click(screen.getByRole('button', { name: 'Edit item' }));
-    const field = screen.getByLabelText('Starting amount');
+    const field = screen.getByLabelText('Amount');
     await user.clear(field);
     await user.type(field, '30');
     await user.click(screen.getByRole('button', { name: 'Save' }));
@@ -98,7 +98,7 @@ describe('round 1 — adjust direction does not depend on typing a minus sign', 
     const card = await seedCard();
     const user = await open('Home Depot');
     const adjust = async (direction: 'decrease' | 'increase', amount: string) => {
-      await user.click(screen.getByRole('button', { name: 'Adjust' }));
+      await user.click(screen.getByRole('button', { name: 'Edit' }));
       await user.selectOptions(screen.getByLabelText('Direction'), direction);
       await user.type(screen.getByLabelText('Amount'), amount);
       await user.click(screen.getByRole('button', { name: 'Save entry' }));

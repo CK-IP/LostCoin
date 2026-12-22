@@ -3,8 +3,8 @@
 //
 // Contract:
 // - Item gains `reminders?: number[]` (days before a due date), stored through ITEM_FIELDS.
-//   Allowed values are REMINDER_DAYS = [1, 3, 7, 14, 28]; saved unique and ascending; an empty list is not stored.
-// - src/domain/reminders.ts exports REMINDER_DAYS, MAX_ALERTS (400) and
+//   Allowed values are REMINDER_OPTIONS = [1, 3, 7, 14, 'month'] (issue #12); saved unique and ascending; an empty list is not stored.
+// - src/domain/reminders.ts exports REMINDER_OPTIONS, MAX_ALERTS (400) and
 //   plannedAlerts(list: { item, entries }[], { now: epoch ms, alertTime: 'HH:MM', timeZone, limit? = MAX_ALERTS })
 //   returning PlannedAlert[] = { id, at (epoch ms), title, body, itemId, date (due date), daysBefore },
 //   sorted by `at` (ties in a fixed order that does not depend on the order of `list`).
@@ -20,7 +20,7 @@
 //   alerts for the item's next due date add ": $x left" (amount kinds). Body: "Tomorrow (YYYY-MM-DD)" or
 //   "In N days (YYYY-MM-DD)".
 import { createItem, planEntry, updateItem, ITEM_FIELDS, type Entry, type Item } from '../src/domain/items';
-import { MAX_ALERTS, REMINDER_DAYS, plannedAlerts, type PlannedAlert } from '../src/domain/reminders';
+import { MAX_ALERTS, REMINDER_OPTIONS, plannedAlerts, type PlannedAlert } from '../src/domain/reminders';
 
 const NY = 'America/New_York';
 // 2027-03-01 08:00 in New York (EST, UTC−5).
@@ -50,8 +50,8 @@ function task(extra: Partial<Item> = {}): Item {
 const forDate = (alerts: PlannedAlert[], date: string) => alerts.filter((a) => a.date === date);
 
 describe('reminders on an item', () => {
-  it('offers 1, 3, 7, 14 and 28 days before', () => {
-    expect([...REMINDER_DAYS]).toEqual([1, 3, 7, 14, 28]);
+  it('offers 1, 3, 7, 14 days and 1 month before', () => {
+    expect([...REMINDER_OPTIONS]).toEqual([1, 3, 7, 14, 'month']);
   });
 
   it('saves reminders unique and ascending, keeps them on edit, stores none for an empty choice', () => {

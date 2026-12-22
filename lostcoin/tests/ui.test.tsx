@@ -1,12 +1,12 @@
 // Acceptance tests for issue #1 — screens (criteria 9, 11, 13, 15, 17, 18, 19).
 //
 // Screen contract the app must follow (accessible names):
-// - Home: button "Add item"; each item is a button whose name includes the item's name.
-// - Add form: select "Kind" (values credit|pack|balance|subscription|inventory|maintenance), text "Name",
-//   and per kind: "Starting amount", "Unit", "Price", "Next charge date", "Expiration", "Next due", "Notes";
+// - Home: button "New Coin"; each item is a button whose name includes the item's name.
+// - Add form: select "Type" (values credit|pack|balance|subscription|inventory|maintenance), text "Name",
+//   and per kind: "Amount", "Unit", "Price", "Next charge date", "Expiration", "Next due", "Notes";
 //   button "Save".
 // - Item screen: the remaining amount in an element with data-testid="remaining"
-//   (data-negative="true" when below zero); action buttons "Spend", "Replenish", "Adjust", "Mark done";
+//   (data-negative="true" when below zero); action buttons "Spend", "Replenish", "Edit" (an adjust entry), "Mark done";
 //   entry form with "Amount" (not for Mark done), "Date", "Note" and button "Save entry";
 //   button "Delete item"; button "Back".
 // - Confirmations use a dialog (role "dialog") with buttons "Confirm"/"Cancel" (below zero)
@@ -94,13 +94,13 @@ describe('criterion 9 — below-zero warning on screen', () => {
 });
 
 describe('criterion 11 — subscription screen has no spend actions', () => {
-  it('shows price and next charge, without Spend/Replenish/Adjust', async () => {
+  it('shows price and next charge, without Spend/Replenish/Edit', async () => {
     await store.saveItem(
       createItem({ kind: 'subscription', name: 'Streaming', price: 1599, nextChargeDate: '2027-01-05' }),
     );
     await openItem('Streaming');
     expect(screen.getByText(/\$15\.99/)).toBeInTheDocument();
-    for (const name of ['Spend', 'Replenish', 'Adjust', 'Mark done']) {
+    for (const name of ['Spend', 'Replenish', 'Edit', 'Mark done']) {
       expect(screen.queryByRole('button', { name })).not.toBeInTheDocument();
     }
   });
@@ -160,8 +160,8 @@ describe('criteria 1, 12, 18, 19 — add form for each kind', () => {
   it.each(kinds)('%s form: every field labelled, no secret fields, expiration only where allowed', async (kind) => {
     const user = userEvent.setup();
     const { container } = render(<App store={store} />);
-    await user.click(await screen.findByRole('button', { name: 'Add item' }));
-    await user.selectOptions(screen.getByLabelText('Kind'), kind);
+    await user.click(await screen.findByRole('button', { name: 'New Coin' }));
+    await user.selectOptions(screen.getByLabelText('Type'), kind);
 
     const controls = container.querySelectorAll('input, select, textarea');
     expect(controls.length).toBeGreaterThan(1);
@@ -183,10 +183,10 @@ describe('criteria 1, 12, 18, 19 — add form for each kind', () => {
   it('adding a pack through the form saves it and shows "10 classes"', async () => {
     const user = userEvent.setup();
     render(<App store={store} />);
-    await user.click(await screen.findByRole('button', { name: 'Add item' }));
-    await user.selectOptions(screen.getByLabelText('Kind'), 'pack');
+    await user.click(await screen.findByRole('button', { name: 'New Coin' }));
+    await user.selectOptions(screen.getByLabelText('Type'), 'pack');
     await user.type(screen.getByLabelText('Name'), 'Tennis');
-    await user.type(screen.getByLabelText('Starting amount'), '10');
+    await user.type(screen.getByLabelText('Amount'), '10');
     await user.type(screen.getByLabelText('Unit'), 'classes');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(await store.listItems()).toHaveLength(1));

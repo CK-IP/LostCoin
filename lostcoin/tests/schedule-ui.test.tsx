@@ -31,8 +31,8 @@ afterEach(() => {
 async function openAddForm(kind: Kind) {
   const user = userEvent.setup();
   const view = render(<App store={store} />);
-  await user.click(await screen.findByRole('button', { name: 'Add item' }));
-  await user.selectOptions(screen.getByLabelText('Kind'), kind);
+  await user.click(await screen.findByRole('button', { name: 'New Coin' }));
+  await user.selectOptions(screen.getByLabelText('Type'), kind);
   return { user, ...view };
 }
 
@@ -102,7 +102,7 @@ describe('criterion 19 — schedule fields on the form', () => {
   it('saving a quarterly credit through the form stores the schedule', async () => {
     const { user } = await openAddForm('credit');
     await user.type(screen.getByLabelText('Name'), 'Dining');
-    await user.type(screen.getByLabelText('Starting amount'), '100');
+    await user.type(screen.getByLabelText('Amount'), '100');
     await user.selectOptions(screen.getByLabelText('Repeats'), 'quarterly');
     await user.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect(await store.listItems()).toHaveLength(1));
