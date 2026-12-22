@@ -109,9 +109,18 @@ export function scheduleFromChoice(kind: Kind, choice: ScheduleChoice, nextCharg
     if (kind === 'subscription') schedule.anchor = nextChargeDate;
     else if (custom) schedule.anchor = choice.startsOn;
     else if (choice.repeat === 'yearly' && choice.yearlyReset === 'anniversary') schedule.anchor = choice.anniversary;
+    else if (allowsRolling(kind)) schedule.anchor = nextCalendarStart(schedule);
     else schedule.anchor = CALENDAR_ANCHOR;
   }
   return schedule;
+}
+
+// Calendar presets for tasks start at the next series date on or after today, so a new item is not overdue.
+function nextCalendarStart(schedule: Schedule): string {
+  const series = { ...schedule, anchor: CALENDAR_ANCHOR };
+  const index = occurrenceIndex(series, today());
+  const date = occurrence(series, index).toString();
+  return date >= today() ? date : occurrence(series, index + 1).toString();
 }
 
 // Stored schedule -> form choices (the inverse of scheduleFromChoice).
@@ -180,6 +189,7 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
     if (schedule.type === 'rolling' && !allowsRolling(kind)) throw new Error('This kind requires a fixed schedule.');
     integer(schedule.every, 'Every');
     if (schedule.every < 1) throw new Error('Every must be at least 1.');
+    if (schedule.every > 1000) throw new Error('Every must be 1000 or less.');
     if (!['days', 'weeks', 'months'].includes(schedule.unit)) throw new Error('Choose an interval.');
     item.schedule = { type: schedule.type, every: schedule.every, unit: schedule.unit };
     if (schedule.type === 'fixed') {
@@ -259,6 +269,13 @@ export function planEntry(
   return { entry, remainingAfter: entry.remainingAfter, goesNegative };
 }
 
+// The item as it should be saved after an entry: a done/spend clears a one-time "Next due" (no schedule).
+export function afterEntry(item: Item, entry: Entry): Item {
+  if (item.schedule || !allowsRolling(item.kind) || !item.nextDue || entry.type !== DUE_ENTRY[item.kind]) return item;
+  const { nextDue: _cleared, ...rest } = item;
+  return rest;
+}
+
 export function lastDone(entries: readonly Entry[]): string | null {
   return (
     entries
@@ -315,7 +332,8 @@ function taskDue(item: Item, entries: readonly Entry[], schedule: Schedule, on: 
       ? Temporal.PlainDate.from(latest).add({ [schedule.unit]: schedule.every }, { overflow: 'constrain' }).toString()
       : item.nextDue ?? null;
   }
-  let index = 0;
+  // Never done: due at the latest date already reached (but not before the anchor).
+  let index = dates.length ? 0 : Math.max(0, occurrenceIndex(schedule, on));
   for (const date of dates) {
     if (Temporal.PlainDate.compare(date, occurrence(schedule, index - 1)) > 0) {
       index = Math.max(index + 1, occurrenceIndex(schedule, date) + 1);

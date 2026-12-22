@@ -13,6 +13,7 @@ import {
   isMoney,
   isNegative,
   kinds,
+  afterEntry,
   parseAmount,
   planEntry,
   remaining,
@@ -187,7 +188,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
       )}
       {repeats && choice.repeat === 'custom' && (
         <>
-          <Field label="Every" type="number" min={1} step={1} required defaultValue={choice.every ?? 1} />
+          <Field label="Every" type="number" min={1} max={1000} step={1} required defaultValue={choice.every ?? 1} />
           <SelectField
             label="Interval"
             value={choice.interval}
@@ -403,6 +404,12 @@ export function App({ store }: { store: Store }) {
 
   async function commitEntry(entry: Entry) {
     await store.addEntry(entry);
+    // Marking a one-time due item done clears its date; keep the open item in step with what was saved.
+    const updated = selected ? afterEntry(selected, entry) : undefined;
+    if (updated && updated !== selected) {
+      await store.saveItem(updated);
+      setSelected(updated);
+    }
     setAction(undefined);
     setConfirm(undefined);
     await reloadAfterSave();
@@ -506,18 +513,6 @@ export function App({ store }: { store: Store }) {
                 <>
                   <dt>Expiration</dt>
                   <dd>{selected.expiration}</dd>
-                </>
-              )}
-              {selected.nextDue && selected.schedule?.type !== 'fixed' && (
-                <>
-                  <dt>Next due</dt>
-                  <dd>{selected.nextDue}</dd>
-                </>
-              )}
-              {selected.nextChargeDate && (
-                <>
-                  <dt>Next charge date</dt>
-                  <dd>{selected.nextChargeDate}</dd>
                 </>
               )}
             </dl>
