@@ -32,7 +32,8 @@ import {
   type Schedule,
   type ScheduleChoice,
 } from '../domain/items';
-import type { Store } from '../storage/store';
+import { REMINDER_DAYS } from '../domain/calendar';
+import type { Settings, Store } from '../storage/store';
 import './app.css';
 
 const kindNames: Record<Kind, string> = {
@@ -45,7 +46,7 @@ const kindNames: Record<Kind, string> = {
 };
 const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
 
-type Screen = 'home' | 'add' | 'detail' | 'edit';
+type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings';
 type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
 type Logs = Record<string, Entry[]>;
 
@@ -87,6 +88,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const kindId = useId();
+  const remindersId = useId();
   const errorRef = useRef<HTMLParagraphElement>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -98,6 +100,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
     setBusy(true);
     try {
       const values: Omit<Item, 'id'> = { kind, name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
+      values.reminders = data.getAll('reminders').map(Number);
       if (hasAmount(kind)) {
         values.start = parseAmount(kind, text('Starting amount'));
         values.expiration = optional('Expiration');
@@ -201,6 +204,15 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
       )}
       {hasAmount(kind) && <Field label="Expiration" type="date" defaultValue={item?.expiration} />}
       {showsNextDue && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
+      <fieldset className="reminders">
+        <legend>Reminders</legend>
+        {REMINDER_DAYS.map(day => (
+          <div className="checkbox-field" key={day}>
+            <input id={`${remindersId}-${day}`} type="checkbox" name="reminders" value={day} defaultChecked={item?.reminders?.includes(day) ?? false} />
+            <label htmlFor={`${remindersId}-${day}`}>{day} {day === 1 ? 'day' : 'days'} before</label>
+          </div>
+        ))}
+      </fieldset>
       <Field label="Notes" multiline defaultValue={item?.notes} />
       {error && (
         <p role="alert" tabIndex={-1} ref={errorRef}>
@@ -217,6 +229,65 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
       </div>
     </form>
   );
+}
+
+function SettingsForm({ store }: { store: Store }) {
+  const [settings, setSettings] = useState<Settings>();
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const address = new URL('./', location.href);
+  address.search = '';
+  address.hash = '';
+
+  useEffect(() => {
+    let active = true;
+    void store.getSettings().then(value => {
+      if (active) setSettings(value);
+    }).catch((e: Error) => { if (active) setError(e.message); });
+    return () => { active = false; };
+  }, [store]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    const data = new FormData(event.currentTarget);
+    setBusy(true);
+    setSaved(false);
+    setError('');
+    try {
+      const changes = {
+        alertTime: String(data.get('Alert time')),
+        googleClientId: String(data.get('Google app ID') ?? '').trim() || undefined,
+      };
+      await store.saveSettings(changes);
+      setSettings(await store.getSettings());
+      setSaved(true);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <>
+    {error && <p role="alert">{error}</p>}
+    {settings ? <>
+      <form onSubmit={submit}>
+        <Field label="Alert time" type="time" required defaultValue={settings.alertTime} />
+        <Field label="Google app ID" type="text" autoCorrect="off" autoCapitalize="none" spellCheck={false} defaultValue={settings.googleClientId} />
+        <button type="submit" disabled={busy}>Save settings</button>
+        {saved && <p role="status">Settings saved.</p>}
+      </form>
+      <section>
+        <h2>Google</h2>
+        {settings.googleClientId
+          ? <button type="button">Connect Google</button>
+          : <p>Google setup not finished</p>}
+      </section>
+    </> : <p>Opening settings…</p>}
+    <p className="setup-address">Web address for Google setup: <span>{address.href}</span></p>
+  </>;
 }
 
 const negativeText = {
@@ -246,10 +317,10 @@ function Confirmation({ type, busy, onConfirm, onClose }: { type: Confirm['type'
       <h1 id={id}>{text.title}</h1>
       <p>{text.body}</p>
       <div className="actions">
-        <button autoFocus className="secondary" disabled={busy} onClick={() => ref.current?.close()}>
+        <button type="button" autoFocus className="secondary" disabled={busy} onClick={() => ref.current?.close()}>
           Cancel
         </button>
-        <button disabled={busy} onClick={onConfirm}>
+        <button type="button" disabled={busy} onClick={onConfirm}>
           {text.button}
         </button>
       </div>
@@ -273,7 +344,7 @@ function HomeList({ items, logs, loaded, onOpen }: { items: Item[]; logs: Logs; 
         const log = logs[item.id] ?? [];
         return (
           <li key={item.id}>
-            <button className="item" data-expired={isExpired(item) ? 'true' : undefined} onClick={() => onOpen(item)}>
+            <button type="button" className="item" data-expired={isExpired(item) ? 'true' : undefined} onClick={() => onOpen(item)}>
               <span className="eyebrow">{kindNames[item.kind]}</span>
               <strong>{item.name}</strong>
               <span data-negative={isNegative(item, log) ? 'true' : undefined}>{summaryText(item, log)}</span>
@@ -351,6 +422,7 @@ export function App({ store }: { store: Store }) {
     add: 'Add item',
     edit: 'Edit item',
     detail: selected?.name ?? 'Item',
+    settings: 'Settings',
   };
   const title = titles[screen];
   useEffect(() => {
@@ -472,7 +544,7 @@ export function App({ store }: { store: Store }) {
         <span className="local">Saved on this device</span>
       </header>
       {screen !== 'home' && (
-        <button className="secondary back" onClick={goBack}>
+        <button type="button" className="secondary back" onClick={goBack}>
           Back
         </button>
       )}
@@ -484,7 +556,10 @@ export function App({ store }: { store: Store }) {
       {screen === 'home' && (
         <>
           <p className="intro">A little less to keep in your head.</p>
-          <button onClick={() => setScreen('add')}>Add item</button>
+          <div className="actions">
+            <button type="button" onClick={() => setScreen('add')}>Add item</button>
+            <button type="button" className="secondary" onClick={() => setScreen('settings')}>Settings</button>
+          </div>
           <HomeList
             items={items}
             logs={logs}
@@ -496,6 +571,8 @@ export function App({ store }: { store: Store }) {
           />
         </>
       )}
+
+      {screen === 'settings' && <SettingsForm store={store} />}
 
       {(screen === 'add' || screen === 'edit') && (
         <ItemForm key={selected?.id ?? 'new'} item={screen === 'edit' ? selected : undefined} onSave={saveItem} onCancel={goBack} />
@@ -523,6 +600,7 @@ export function App({ store }: { store: Store }) {
           <div className="actions">
             {allowedActions(selected.kind).map((type) => (
               <button
+                type="button"
                 key={type}
                 onClick={() => {
                   setAction(type);
@@ -564,6 +642,7 @@ export function App({ store }: { store: Store }) {
 
           <div className="actions footer-actions">
             <button
+              type="button"
               className="secondary"
               onClick={() => {
                 setAction(undefined);
@@ -572,7 +651,7 @@ export function App({ store }: { store: Store }) {
             >
               Edit item
             </button>
-            <button className="danger" onClick={() => setConfirm({ type: 'delete' })}>
+            <button type="button" className="danger" onClick={() => setConfirm({ type: 'delete' })}>
               Delete item
             </button>
           </div>

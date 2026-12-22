@@ -8,9 +8,10 @@ Commands from `lostcoin/`: `npm install`, `npm run dev`, `npm run build`, `npm r
 
 Key modules:
 
-- `src/domain/items.ts`: pure validation, allow-listed records, cents/count math, immutable entry planning, and Temporal calendar schedules. Exports Schedule, currentPeriod, remaining, dueDate, isExpired, overdueSince, isOverdue, statusText and sortForHome; optional date arguments default to local today.
-- `src/storage/store.ts`: IndexedDB upserts and append-only logs, insertion ordering, transactional cascade deletion.
-- `src/ui/App.tsx`: React screens and forms, with useId labels and native dialog.showModal confirmations.
+- `src/domain/items.ts`: pure validation (including item reminder choices), allow-listed records, cents/count math, immutable entry planning, and Temporal calendar schedules. Exports Schedule, currentPeriod, remaining, dueDate, isExpired, overdueSince, isOverdue, statusText and sortForHome; optional date arguments default to local today. Shared effectiveSchedule, occurrence and occurrenceIndex helpers preserve anchors for calendar planning.
+- `src/domain/calendar.ts`: pure event planning for due dates and fixed occurrences over 12 months, stable event IDs and titles, and timezone-aware reminder minutes with the Google four-week cap. Exports REMINDER_DAYS, reminderMinutes and plannedEvents; no network calls.
+- `src/storage/store.ts`: IndexedDB version 2 upserts and append-only logs, insertion ordering, transactional cascade deletion, and merged device settings in a single fixed-key record. Upgrades preserve existing items and entries.
+- `src/ui/App.tsx`: React screens and forms, including item reminder checkboxes and local Settings (alert time, Google app ID and setup address), with useId labels and native dialog.showModal confirmations. Connect Google is a placeholder for milestone 2.
 - `public/sw.js`: handwritten offline app shell cache, including Vite hashed assets. Pages and un-hashed files (manifest, icons) load network-first (new releases arrive when online; the cached copy is the offline fallback); a new page becomes the offline page only after its hashed assets are cached; files under `assets/` are cache-first. Bumping the cache version drops old caches.
 - `public/manifest.webmanifest`: install metadata with relative paths; `scripts/make-icons.mjs` regenerates local PNG icons via `npm run icons`.
 - `vite.config.ts`: `base: './'` keeps assets and worker registration relative for GitHub Pages and local previews.
