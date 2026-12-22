@@ -123,6 +123,14 @@ function nextCalendarStart(schedule: Schedule): string {
   return date >= today() ? date : occurrence(series, index + 1).toString();
 }
 
+// A months schedule starts on a calendar boundary when its anchor is the 1st of a month that begins a period
+// (Jan for yearly, Jan/Jul for twice-a-year, and so on).
+function isCalendarAligned(schedule: Schedule): boolean {
+  if (!schedule.anchor) return false;
+  const { month, day } = Temporal.PlainDate.from(schedule.anchor);
+  return day === 1 && (month - 1) % schedule.every === 0;
+}
+
 // Stored schedule -> form choices (the inverse of scheduleFromChoice).
 export function choiceFromSchedule(item?: Item): ScheduleChoice {
   const schedule = item?.schedule;
@@ -133,12 +141,11 @@ export function choiceFromSchedule(item?: Item): ScheduleChoice {
     interval: schedule?.unit ?? 'months',
   };
   if (!schedule) return choice;
-  const anchorIsPreset = schedule.type === 'rolling' || item?.kind === 'subscription' || schedule.anchor === CALENDAR_ANCHOR;
   const preset = (Object.keys(PRESET_MONTHS) as Repeat[]).find((key) => PRESET_MONTHS[key] === schedule.every);
-  if (schedule.unit === 'months' && preset === 'yearly' && !anchorIsPreset) {
-    return { ...choice, repeat: 'yearly', yearlyReset: 'anniversary', anniversary: schedule.anchor };
+  if (schedule.unit === 'months' && preset) {
+    if (schedule.type === 'rolling' || item?.kind === 'subscription' || isCalendarAligned(schedule)) return { ...choice, repeat: preset };
+    if (preset === 'yearly') return { ...choice, repeat: 'yearly', yearlyReset: 'anniversary', anniversary: schedule.anchor };
   }
-  if (schedule.unit === 'months' && preset && anchorIsPreset) return { ...choice, repeat: preset };
   return { ...choice, repeat: 'custom', every: schedule.every, startsOn: schedule.anchor };
 }
 
