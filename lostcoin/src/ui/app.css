@@ -3,7 +3,8 @@
 body { margin: 0; }
 main { max-inline-size: 44rem; padding: 1.25rem; margin-inline: auto; padding-block-end: 4rem; }
 header { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: .75rem; padding-block: .5rem 1.75rem; border-block-end: 1px solid #cbd3cb; margin-block-end: 1.5rem; }
-.brand { font-weight: 750; font-size: 1.35rem; letter-spacing: -.04em; }
+.brand { font-weight: 750; font-size: 1.35rem; letter-spacing: -.04em; display: inline-flex; align-items: center; gap: .4rem; }
+.brand-coin { width: 1.4em; height: 1.4em; }
 .local, .hint, small, .intro { color: #52655e; }
 .local { font-size: .75rem; }
 h1 { font-size: clamp(2rem, 7vw, 2.75rem); line-height: 1.15; letter-spacing: -.045em; overflow-wrap: anywhere; margin-block: 1rem; }

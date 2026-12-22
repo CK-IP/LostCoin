@@ -34,6 +34,7 @@ import {
 } from '../domain/items';
 import type { Store } from '../storage/store';
 import './app.css';
+import coinUrl from './coin.svg'; // small, so Vite inlines it: the top bar shows it offline too
 
 const kindNames: Record<Kind, string> = {
   credit: 'Recurring credit',
@@ -468,7 +469,7 @@ export function App({ store }: { store: Store }) {
   return (
     <main>
       <header>
-        <span className="brand">◒ LostCoin</span>
+        <span className="brand"><img className="brand-coin" src={coinUrl} alt="" width="28" height="28" /> LostCoin</span>
         <span className="local">Saved on this device</span>
       </header>
       {screen !== 'home' && (
