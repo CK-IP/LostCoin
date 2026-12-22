@@ -22,15 +22,16 @@ export function plannedAlerts(
   { now, alertTime, timeZone, limit = MAX_ALERTS }: { now: number; alertTime: string; timeZone: string; limit?: number },
 ): PlannedAlert[] {
   const today = Temporal.Instant.fromEpochMilliseconds(now).toZonedDateTimeISO(timeZone).toPlainDate().toString();
-  const alerts: PlannedAlert[] = [];
+  const alerts: Omit<PlannedAlert, 'id'>[] = [];
   for (const { item, entries } of list) {
     if (!item.reminders?.length) continue;
     for (const { date, title } of dueDates(item, entries, today)) {
+      const day = Temporal.PlainDate.from(date);
       for (const daysBefore of item.reminders) {
-        const at = Temporal.PlainDate.from(date).subtract({ days: daysBefore })
+        const at = day.subtract({ days: daysBefore })
           .toZonedDateTime({ timeZone, plainTime: alertTime }).epochMilliseconds;
         if (at <= now) continue;
-        alerts.push({ id: 0, at, title, itemId: item.id, date, daysBefore,
+        alerts.push({ at, title, itemId: item.id, date, daysBefore,
           body: `${daysBefore === 1 ? 'Tomorrow' : `In ${daysBefore} days`} (${date})` });
       }
     }
@@ -65,15 +66,12 @@ function dueDates(
   if (keepsExpiration) dates.add(item.expiration!);
   // Whole dollar amounts read naturally in a reminder; fractional dollars keep their usual formatting.
   const amount = (value: number) => formatRemaining(item, value).replace(/\.00$/, '');
-  return [...dates].sort().slice(0, 12).map((date, index) => {
-    const detail = (() => {
-      if (item.kind === 'subscription') return `charges: ${amount(item.price ?? 0)}`;
-      const verb = date === item.expiration ? 'expires' : item.kind === 'credit' && schedule?.type === 'fixed' ? 'resets' : 'due';
-      return index === 0 && hasAmount(item.kind) ? `${verb}: ${amount(remaining(item, entries, today))} left` : verb;
-    })();
-    return {
-      date,
-      title: `⚠️ ${item.name} ${detail}`,
-    };
-  });
+  function detail(date: string, first: boolean) {
+    if (item.kind === 'subscription') return `charges: ${amount(item.price ?? 0)}`;
+    let verb = 'due';
+    if (date === item.expiration) verb = 'expires';
+    else if (item.kind === 'credit' && schedule?.type === 'fixed') verb = 'resets';
+    return first && hasAmount(item.kind) ? `${verb}: ${amount(remaining(item, entries, today))} left` : verb;
+  }
+  return [...dates].sort().map((date, index) => ({ date, title: `⚠️ ${item.name} ${detail(date, index === 0)}` }));
 }

@@ -40,13 +40,12 @@ export async function openStore(dbName = 'lostcoin', { onBlocked, onClosed }: { 
     },
   });
   return {
-    async getSettings() { return { alertTime: (await db.get('settings', settingsKey))?.alertTime ?? defaultSettings.alertTime }; },
+    async getSettings() { return { ...defaultSettings, ...await db.get('settings', settingsKey) }; },
     async saveSettings(changes) {
       const tx = db.transaction('settings', 'readwrite');
-      const saved = await tx.store.get(settingsKey);
-      const alertTime = changes.alertTime ?? saved?.alertTime ?? defaultSettings.alertTime;
-      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(alertTime)) throw new Error('Choose a valid alert time.');
-      await tx.store.put({ alertTime }, settingsKey);
+      const settings: Settings = { ...defaultSettings, ...await tx.store.get(settingsKey), ...changes };
+      if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.alertTime)) throw new Error('Choose a valid alert time.');
+      await tx.store.put(settings, settingsKey);
       await tx.done;
     },
     async saveItem(item) { await db.put('items', pick(item, ITEM_FIELDS)); },

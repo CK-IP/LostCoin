@@ -34,7 +34,7 @@ import {
   type ScheduleChoice,
 } from '../domain/items';
 import { plannedAlerts } from '../domain/reminders';
-import type { Native, Permission } from '../native/native';
+import type { ExactAlarm, Native, Permission } from '../native/native';
 import type { Settings, Store } from '../storage/store';
 import './app.css';
 import coinUrl from './coin.svg'; // small, so Vite inlines it: the top bar shows it offline too
@@ -52,6 +52,12 @@ const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Rep
 type Screen = 'home' | 'add' | 'detail' | 'edit' | 'settings';
 type Confirm = { type: 'delete' } | { type: 'negative'; entry: Entry } | { type: 'negative-edit'; item: Item };
 type Logs = Record<string, Entry[]>;
+
+function groupByItem(entries: Entry[]): Logs {
+  const grouped: Logs = {};
+  for (const e of entries) (grouped[e.itemId] ??= []).push(e);
+  return grouped;
+}
 
 // A labelled field; the label text is also the form field name.
 function Field({ label, multiline, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; multiline?: boolean }) {
@@ -240,7 +246,7 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
   const [saved, setSaved] = useState(false);
   const [busy, setBusy] = useState(false);
   const [permission, setPermission] = useState<Permission>();
-  const [exact, setExact] = useState<'granted' | 'denied'>();
+  const [exact, setExact] = useState<ExactAlarm>();
 
   async function refreshPermissions() {
     const [permission, exact] = await Promise.all([native.notificationPermission(), native.exactAlarms()]);
@@ -250,12 +256,16 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
 
   useEffect(() => {
     let active = true;
-    void refreshPermissions().catch((e: Error) => setError(e.message));
     void store.getSettings().then(value => {
       if (active) setSettings(value);
     }).catch((e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
-  }, [store, native, resumed]);
+  }, [store]);
+
+  // Coming back from the phone's settings may have changed the permissions.
+  useEffect(() => {
+    void refreshPermissions().catch((e: Error) => setError(e.message));
+  }, [native, resumed]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -266,7 +276,6 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
     setError('');
     try {
       await store.saveSettings({ alertTime: String(data.get('Alert time')) });
-      setSettings(await store.getSettings());
       setSaved(true);
       onSave();
     } catch (e) {
@@ -419,10 +428,8 @@ export function App({ store, native }: { store: Store; native?: Native }) {
 
   async function refresh() {
     const [allItems, allEntries] = await Promise.all([store.listItems(), store.listAllEntries()]);
-    const grouped: Logs = {};
-    for (const e of allEntries) (grouped[e.itemId] ??= []).push(e);
     setItems(allItems);
-    setLogs(grouped);
+    setLogs(groupByItem(allEntries));
     setLoaded(true);
   }
 
@@ -435,7 +442,8 @@ export function App({ store, native }: { store: Store; native?: Native }) {
     // Re-read saved data when this update reaches the front of the queue.
     alertQueue.current = alertQueue.current.then(async () => {
       const [items, entries, settings] = await Promise.all([store.listItems(), store.listAllEntries(), store.getSettings()]);
-      await native.replaceAlerts(plannedAlerts(items.map(item => ({ item, entries: entries.filter(entry => entry.itemId === item.id) })), {
+      const logs = groupByItem(entries);
+      await native.replaceAlerts(plannedAlerts(items.map(item => ({ item, entries: logs[item.id] ?? [] })), {
         now: Date.now(), alertTime: settings.alertTime, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
       }));
       setReminderError('');
@@ -476,14 +484,15 @@ export function App({ store, native }: { store: Store; native?: Native }) {
   }
 
   function goBack() {
-    if (confirm) setConfirm(undefined);
-    else if (screen === 'edit') setScreen('detail');
-    else if (action) setAction(undefined);
+    if (screen === 'edit') setScreen('detail');
     else goHome();
   }
 
+  // Phone Back closes an open confirmation or entry form first, then goes back; on home it leaves the app.
   backHandler.current = () => {
-    if (screen === 'home' && !confirm) native?.exitApp();
+    if (confirm) setConfirm(undefined);
+    else if (action) setAction(undefined);
+    else if (screen === 'home') native?.exitApp();
     else goBack();
   };
 

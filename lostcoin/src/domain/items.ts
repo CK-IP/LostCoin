@@ -202,7 +202,7 @@ function cleanItem(input: Omit<Item, 'id'>, id: string): Item {
   const item: Item = { id, kind, name: input.name.trim() };
   if (input.reminders !== undefined) {
     if (!Array.isArray(input.reminders) || input.reminders.some(day =>
-      !Number.isInteger(day) || !REMINDER_DAYS.some(allowed => allowed === day)
+      !(REMINDER_DAYS as readonly number[]).includes(day)
     )) throw new Error('Choose reminder days from 1, 3, 7, 14 or 28.');
     if (input.reminders.length) item.reminders = [...new Set(input.reminders)].sort((a, b) => a - b);
   }
