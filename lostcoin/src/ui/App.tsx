@@ -266,6 +266,9 @@ function applyAppearance(value: Settings['appearance']) {
   } catch { /* Storage may be unavailable; the saved settings remain the source of truth. */ }
 }
 
+// Bumped whenever the user picks an appearance, so a slower start-up read does not overwrite the pick.
+let appearanceChanges = 0;
+
 function SettingsForm({ store, native, resumed, onSave }: { store: Store; native: Native; resumed: number; onSave: () => void }) {
   const [settings, setSettings] = useState<Settings>();
   const [error, setError] = useState('');
@@ -294,12 +297,19 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
   }, [native, resumed]);
 
   async function changeAppearance(appearance: Settings['appearance']) {
+    const previous = settings?.appearance;
+    appearanceChanges++;
     applyAppearance(appearance);
     setSettings(value => value && { ...value, appearance });
     setError('');
     try {
       await store.saveSettings({ appearance });
     } catch (e) {
+      if (previous) {
+        appearanceChanges++;
+        applyAppearance(previous);
+        setSettings(value => value && { ...value, appearance: previous });
+      }
       setError((e as Error).message);
     }
   }
@@ -514,8 +524,9 @@ export function App({ store, native }: { store: Store; native?: Native }) {
 
   useEffect(() => {
     let active = true;
+    const changes = appearanceChanges;
     void store.getSettings().then(settings => {
-      if (active) applyAppearance(settings.appearance);
+      if (active && changes === appearanceChanges) applyAppearance(settings.appearance);
     }).catch((e: Error) => { if (active) setError(e.message); });
     return () => { active = false; };
   }, [store]);
