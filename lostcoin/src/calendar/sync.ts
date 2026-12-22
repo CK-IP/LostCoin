@@ -1,6 +1,7 @@
 import { plannedEvents } from '../domain/calendar';
 import { Temporal, today } from '../domain/items';
 import type { Store } from '../storage/store';
+import { accessExpired } from './google';
 
 const API = 'https://www.googleapis.com/calendar/v3';
 export type SyncStatus = 'synced' | 'offline' | 'reconnect' | 'not-connected';
@@ -18,13 +19,15 @@ class Stopped extends Error {
 async function reconcile(store: Store): Promise<SyncStatus> {
   const settings = await store.getSettings();
   if (!settings.connected) return 'not-connected';
-  if (!settings.accessToken || !settings.accessExpiresAt || settings.accessExpiresAt <= Date.now()) return 'reconnect';
-  const token = settings.accessToken;
+  if (accessExpired(settings)) return 'reconnect';
+  const token = settings.accessToken!;
+  // Stop when the device was disconnected, or got new access, while this sync ran.
+  async function assertStillConnected() {
+    const current = await store.getSettings();
+    if (!current.connected || current.accessToken !== token) throw new Stopped('not-connected');
+  }
   async function request(path: string, method = 'GET', body?: unknown) {
-    if (method !== 'GET') {
-      const current = await store.getSettings();
-      if (!current.connected || current.accessToken !== token) throw new Stopped('not-connected');
-    }
+    if (method !== 'GET') await assertStillConnected();
     const response = await fetch(API + path, {
       method, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -43,12 +46,7 @@ async function reconcile(store: Store): Promise<SyncStatus> {
   try {
     let calendarId = settings.calendarId;
     let timeZone = settings.calendarTimeZone;
-    if (calendarId) {
-      const response = await checked(`/calendars/${encodeURIComponent(calendarId)}`, 'GET', undefined, [404]);
-      if (response.status === 404) calendarId = undefined;
-      else timeZone = (await response.json()).timeZone ?? timeZone;
-    }
-    // A calendar can disappear between its metadata read and an events page read.
+    // A saved calendar that is gone (404 on its events) is made again, once.
     let existing: CalendarEvent[] = [];
     for (let attempt = 0; attempt < 2; attempt++) {
       if (!calendarId) {
@@ -57,8 +55,7 @@ async function reconcile(store: Store): Promise<SyncStatus> {
         const calendar = await response.json();
         calendarId = calendar.id as string;
         timeZone = calendar.timeZone ?? timeZone;
-        const current = await store.getSettings();
-        if (!current.connected || current.accessToken !== token) throw new Stopped('not-connected');
+        await assertStillConnected();
         await store.saveSettings({ calendarId, calendarTimeZone: timeZone });
       }
       existing = [];
@@ -68,6 +65,7 @@ async function reconcile(store: Store): Promise<SyncStatus> {
         const response = await checked(`/calendars/${encodeURIComponent(calendarId)}/events?${query}`, 'GET', undefined, [404]);
         if (response.status === 404) { calendarId = undefined; break; }
         const page = await response.json();
+        timeZone = page.timeZone ?? timeZone;
         existing.push(...(page.items ?? []));
         pageToken = page.nextPageToken;
       } while (pageToken);
@@ -77,7 +75,9 @@ async function reconcile(store: Store): Promise<SyncStatus> {
     const current = await store.getSettings();
     if (!current.connected) return 'not-connected';
     const [items, entries] = await Promise.all([store.listItems(), store.listAllEntries()]);
-    const desired = items.flatMap(item => plannedEvents(item, entries.filter(e => e.itemId === item.id), {
+    const logs = new Map<string, typeof entries>();
+    for (const entry of entries) logs.set(entry.itemId, [...(logs.get(entry.itemId) ?? []), entry]);
+    const desired = items.flatMap(item => plannedEvents(item, logs.get(item.id) ?? [], {
       today: today(), alertTime: current.alertTime, timeZone: timeZone ?? 'UTC',
     })).map(event => ({
       id: event.id, summary: event.summary, description: 'Added by LostCoin; changes here are replaced.',

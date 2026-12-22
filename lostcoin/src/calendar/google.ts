@@ -1,4 +1,7 @@
-import type { Store } from '../storage/store';
+import type { Settings, Store } from '../storage/store';
+
+/** The saved Google access is missing or has run out. */
+export const accessExpired = (s: Settings) => !s.accessToken || !s.accessExpiresAt || s.accessExpiresAt <= Date.now();
 
 const pendingKey = 'lostcoin-google-pending';
 export const silentFailedKey = 'lostcoin-google-silent-failed';

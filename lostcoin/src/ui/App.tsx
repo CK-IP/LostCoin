@@ -34,7 +34,7 @@ import {
   type ScheduleChoice,
 } from '../domain/items';
 import type { Settings, Store } from '../storage/store';
-import { finishConnect, redirectUri, silentFailedKey, startConnect } from '../calendar/google';
+import { accessExpired, finishConnect, redirectUri, silentFailedKey, startConnect } from '../calendar/google';
 import { disconnectGoogle, syncCalendar, type SyncStatus } from '../calendar/sync';
 import './app.css';
 
@@ -45,6 +45,12 @@ const kindNames: Record<Kind, string> = {
   subscription: 'Subscription',
   inventory: 'Inventory',
   maintenance: 'Maintenance',
+};
+const statusNames: Record<SyncStatus, string> = {
+  synced: 'synced',
+  reconnect: 'reconnect needed',
+  offline: 'waiting for a connection',
+  'not-connected': 'not connected',
 };
 const actionNames: Record<EntryType, string> = { spend: 'Spend', replenish: 'Replenish', adjust: 'Adjust', done: 'Mark done' };
 
@@ -284,7 +290,7 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
       </form>
       <section>
         <h2>Google</h2>
-        <p className="calendar-status">Calendar: {status === 'synced' ? 'synced' : status === 'reconnect' ? 'reconnect needed' : status === 'offline' ? 'waiting for a connection' : 'not connected'}</p>
+        <p className="calendar-status">Calendar: {statusNames[status]}</p>
         {settings.connected ? <>
           <p>Connected to Google Calendar</p>
           <button type="button" onClick={() => setDisconnecting(true)}>Disconnect Google</button>
@@ -444,7 +450,7 @@ export function App({ store, navigate = defaultNavigate }: { store: Store; navig
   async function sync(renew = false) {
     try {
       const settings = await store.getSettings();
-      if (renew && settings.connected && (!settings.accessToken || !settings.accessExpiresAt || settings.accessExpiresAt <= Date.now()) && navigator.onLine && !sessionStorage.getItem(silentFailedKey)) {
+      if (renew && settings.connected && accessExpired(settings) && navigator.onLine && !sessionStorage.getItem(silentFailedKey)) {
         await startConnect(store, navigate, { silent: true });
         return;
       }
