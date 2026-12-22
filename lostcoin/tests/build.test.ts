@@ -14,15 +14,24 @@ function files(dir: string): string[] {
   });
 }
 
-// Hosts that appear only inside library error/namespace strings, never fetched.
-const ALLOWED_HOSTS = new Set(['react.dev', 'reactjs.org', 'www.w3.org', 'fb.me']);
+// Hosts that appear only inside library error/namespace strings, never fetched, plus — by the person's ruling
+// on issue #4 ("the app contacts only Google, and only after you connect") — Google's sign-in and Calendar addresses.
+const ALLOWED_HOSTS = new Set([
+  'react.dev',
+  'reactjs.org',
+  'www.w3.org',
+  'fb.me',
+  'accounts.google.com',
+  'www.googleapis.com',
+  'oauth2.googleapis.com',
+]);
 
-describe('criterion 17 — the built app does not reach the internet', () => {
+describe('criterion 17 — the built app reaches nothing but Google (issue #4 ruling)', () => {
   it('the production build exists (run `npm run build` first)', () => {
     expect(existsSync(join(dist, 'index.html'))).toBe(true);
   });
 
-  it('built files contain no outside web addresses except library namespace strings', () => {
+  it('built files contain no outside web addresses except library namespace strings and Google', () => {
     const offenders: string[] = [];
     for (const f of files(dist).filter((p) => /\.(js|html|css|json|webmanifest)$/.test(p))) {
       const text = readFileSync(f, 'utf8');
