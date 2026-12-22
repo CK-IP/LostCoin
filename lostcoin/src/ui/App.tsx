@@ -268,6 +268,7 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
     try {
       const changes = {
         alertTime: String(data.get('Alert time')),
+        googleAccountEmail: String(data.get('Google account email') ?? '').trim() || undefined,
         // The app ID is locked while connected (a disabled field sends nothing).
         ...(settings?.connected ? {} : { googleClientId: String(data.get('Google app ID') ?? '').trim() || undefined }),
       };
@@ -289,6 +290,8 @@ function SettingsForm({ store, navigate, status, onSave }: { store: Store; navig
         <Field label="Alert time" type="time" required defaultValue={settings.alertTime} />
         <Field label="Google app ID" type="text" autoCorrect="off" autoCapitalize="none" spellCheck={false} defaultValue={settings.googleClientId} disabled={settings.connected} />
         {settings.connected && <p className="hint">Disconnect Google first to change the app ID.</p>}
+        <Field label="Google account email" type="email" autoComplete="email" autoCorrect="off" autoCapitalize="none" spellCheck={false} defaultValue={settings.googleAccountEmail} />
+        <p className="hint">Optional. If your phone has more than one Google account, type the one LostCoin uses.</p>
         <button type="submit" disabled={busy}>Save settings</button>
         {saved && <p role="status">Settings saved.</p>}
       </form>

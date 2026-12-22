@@ -25,6 +25,7 @@
 - **Plan due dates in the next 12 months, at most 12 events per item.** Only the next event shows the amount left; an overdue task retains its due event.
 - **One LostCoin calendar per device.** Only that calendar is touched. Disconnect deletes that calendar while keeping local items.
 - **The Google app ID is entered in Settings, never in code.** Access and the app ID stay on the device.
+- **The Google account email is optional, typed by the person in Settings and saved on the device only.** It is used only as a sign-in hint (`login_hint`) so Google picks the right account when several are signed in. It is never read automatically from Google and never put in code or on GitHub.
 
 ## Schedule calculations and status
 - The stored schedule is `{ type: 'fixed' | 'rolling', every: number, unit: 'days' | 'weeks' | 'months', anchor?: string }`. Every must be a whole number from 1 to 1000; fixed schedules require an ISO date anchor, rolling schedules have no anchor.

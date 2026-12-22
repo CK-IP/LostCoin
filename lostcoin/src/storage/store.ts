@@ -3,6 +3,7 @@ import { ITEM_FIELDS, ENTRY_FIELDS, type Item, type Entry } from '../domain/item
 export interface Settings {
   alertTime: string;
   googleClientId?: string;
+  googleAccountEmail?: string;
   connected: boolean;
   calendarId?: string;
   calendarTimeZone?: string;

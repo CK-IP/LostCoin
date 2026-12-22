@@ -17,7 +17,8 @@ export function redirectUri(href = location.href): string {
 }
 
 export async function startConnect(store: Store, navigate: (url: string) => void, { silent = false } = {}) {
-  const { googleClientId } = await store.getSettings();
+  const { googleClientId, googleAccountEmail } = await store.getSettings();
+  const loginHint = googleAccountEmail?.trim();
   if (!googleClientId) return;
   const state = Array.from(crypto.getRandomValues(new Uint8Array(24)), n => n.toString(16).padStart(2, '0')).join('');
   sessionStorage.setItem(pendingKey, JSON.stringify({ state, silent }));
@@ -27,6 +28,7 @@ export async function startConnect(store: Store, navigate: (url: string) => void
     client_id: googleClientId, redirect_uri: redirectUri(), response_type: 'token',
     scope: 'https://www.googleapis.com/auth/calendar.app.created', state,
     ...(silent ? { prompt: 'none' } : {}),
+    ...(loginHint ? { login_hint: loginHint } : {}),
   }).toString();
   navigate(url.href);
 }

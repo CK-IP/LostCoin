@@ -56,6 +56,8 @@ Google setup is optional. Without a connection, LostCoin makes no Google request
 4. Go to **Credentials → Create OAuth client ID → Web application**. Set **Authorized JavaScript origin** to your site's origin (for example, `https://ck-ip.github.io`). Set **Authorized redirect URI** to the exact **Web address for Google setup** shown in LostCoin Settings, including its trailing slash.
 5. Copy the Client ID into **LostCoin Settings → Google app ID**, choose **Save settings**, then **Connect Google**. Sign in with the account you added as a test user.
 
+If your phone is signed in to more than one Google account, also type the account's email into **Google account email** in Settings (optional). LostCoin sends it to Google only as a sign-in hint so the right account is picked, including when access renews quietly. It is saved on this device only and can be changed any time, even while connected; clearing it removes it.
+
 The app ID stays on this device and is never included in the code. Only the separate LostCoin calendar is touched. Each device creates its own LostCoin calendar; items and entries stay on that device. Access lasts about an hour and is renewed when the app opens; if Google needs interaction, use **Reconnect Google**. This static app uses Google's supported legacy redirect token flow without an outside sign-in script.
 
 Alerts default to 9:00 AM, changeable in Settings. Choose 1, 3, 7, 14 or 28 days before a due date on each item; new items have none. Google alerts come before the start of an all-day event, so there is no “on the day” option. LostCoin plans up to 12 events per item over the next 12 months, and syncs changes when the connection returns.
