@@ -18,14 +18,21 @@ function page(version: string) {
 function htmlResponse(body: string, redirected = false) {
   const res = new Response(body, { status: 200, headers: { 'content-type': 'text/html' } });
   if (redirected) {
-    Object.defineProperty(res, 'redirected', { value: true });
-    Object.defineProperty(res, 'url', { value: BASE });
+    const markRedirected = (response: Response): Response => {
+      Object.defineProperty(response, 'redirected', { value: true });
+      Object.defineProperty(response, 'url', { value: BASE });
+      const clone = response.clone.bind(response);
+      response.clone = () => markRedirected(clone());
+      return response;
+    };
+    return markRedirected(res);
   }
   return res;
 }
 
 function setup() {
   const listeners: Record<string, (event: unknown) => void> = {};
+  const background: Promise<unknown>[] = [];
   const stores = new Map<string, Map<string, Response>>();
   const routes = new Map<string, Route>();
   const network = { online: true, calls: [] as string[] };
@@ -117,7 +124,7 @@ function setup() {
 
   async function request(req: FakeRequest): Promise<Response | 'not handled'> {
     let answer: Promise<Response> | undefined;
-    listeners.fetch({ request: req, respondWith: (p: Promise<Response>) => (answer = p), waitUntil: () => {} });
+    listeners.fetch({ request: req, respondWith: (p: Promise<Response>) => (answer = p), waitUntil: (p: Promise<unknown>) => background.push(p) });
     return answer ? await answer : 'not handled';
   }
 
@@ -131,7 +138,8 @@ function setup() {
   const allKeys = () => [...stores.values()].flatMap((m) => [...m.keys()]);
   const shellEntries = () => [...stores.values()].map((m) => m.get(BASE)).filter(Boolean) as Response[];
 
-  return { self, stores, routes, network, lifecycle, navigate, request, serveVersion, allKeys, shellEntries };
+  const settle = () => Promise.all(background.splice(0));
+  return { self, stores, routes, network, lifecycle, navigate, request, serveVersion, allKeys, shellEntries, settle };
 }
 
 describe('criterion 4 — the shell is cached under the base address and survives redirects', () => {
@@ -178,6 +186,7 @@ describe('criterion 4 — the shell is cached under the base address and survive
     await sw.lifecycle('install');
     sw.serveVersion('v1b', { redirectedShell: true });
     await sw.navigate(BASE);
+    await sw.settle();
     const [stored] = sw.shellEntries();
     expect(stored.redirected).toBe(false);
     expect(await stored.clone().text()).toContain('index-v1b.js');

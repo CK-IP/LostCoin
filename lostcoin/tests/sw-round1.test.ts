@@ -26,6 +26,7 @@ function htmlResponse(body: string, redirected = false) {
 
 function setup() {
   const listeners: Record<string, (event: unknown) => void> = {};
+  const background: Promise<unknown>[] = [];
   const stores = new Map<string, Map<string, Response>>();
   const routes = new Map<string, Route>();
   const network = { online: true, calls: [] as string[] };
@@ -125,7 +126,7 @@ function setup() {
 
   async function request(req: FakeRequest): Promise<Response | 'not handled'> {
     let answer: Promise<Response> | undefined;
-    listeners.fetch({ request: req, respondWith: (p: Promise<Response>) => (answer = p), waitUntil: () => {} });
+    listeners.fetch({ request: req, respondWith: (p: Promise<Response>) => (answer = p), waitUntil: (p: Promise<unknown>) => background.push(p) });
     return answer ? await answer : 'not handled';
   }
 
@@ -139,7 +140,8 @@ function setup() {
   const allKeys = () => [...stores.values()].flatMap((m) => [...m.keys()]);
   const shellEntries = () => [...stores.values()].map((m) => m.get(BASE)).filter(Boolean) as Response[];
 
-  return { self, stores, routes, network, lifecycle, navigate, request, serveVersion, allKeys, shellEntries };
+  const settle = () => Promise.all(background.splice(0));
+  return { self, stores, routes, network, lifecycle, navigate, request, serveVersion, allKeys, shellEntries, settle };
 }
 
 
@@ -171,6 +173,7 @@ describe('round 1 — an update is saved for offline only when all its files are
     await sw.lifecycle('activate');
     sw.serveVersion('v2');
     await sw.navigate(BASE); // no separate requests for the new files
+    await sw.settle();
 
     sw.network.online = false;
     expect(await ((await sw.navigate(BASE)) as Response).text()).toContain('index-v2.js');
