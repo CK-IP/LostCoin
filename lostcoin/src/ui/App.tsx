@@ -17,6 +17,7 @@ import {
   parseAmount,
   planEntry,
   remaining,
+  REMINDER_DAYS,
   repeatOptions,
   scheduleFromChoice,
   sortForHome,
@@ -32,7 +33,6 @@ import {
   type Schedule,
   type ScheduleChoice,
 } from '../domain/items';
-import { REMINDER_DAYS } from '../domain/calendar';
 import type { Settings, Store } from '../storage/store';
 import './app.css';
 

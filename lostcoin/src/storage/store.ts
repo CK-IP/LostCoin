@@ -34,14 +34,12 @@ export async function openStore(dbName = 'lostcoin'): Promise<Store> {
   const db = await openDB<Schema>(dbName, 2, {
     upgrade(db, oldVersion) {
       if (oldVersion < 1) {
-        if (!db.objectStoreNames.contains('items')) db.createObjectStore('items', { keyPath: 'id' });
-        if (!db.objectStoreNames.contains('entries')) {
-          const entries = db.createObjectStore('entries', { autoIncrement: true });
-          entries.createIndex('itemId', 'itemId');
-          entries.createIndex('id', 'id', { unique: true });
-        }
+        db.createObjectStore('items', { keyPath: 'id' });
+        const entries = db.createObjectStore('entries', { autoIncrement: true });
+        entries.createIndex('itemId', 'itemId');
+        entries.createIndex('id', 'id', { unique: true });
       }
-      if (oldVersion < 2 && !db.objectStoreNames.contains('settings')) db.createObjectStore('settings');
+      if (oldVersion < 2) db.createObjectStore('settings');
     },
   });
   return {

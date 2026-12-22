@@ -1,13 +1,9 @@
-import { Temporal as PolyfillTemporal } from 'temporal-polyfill';
 import {
   dueDate, effectiveSchedule, formatRemaining, hasAmount, isExpired,
-  occurrence, occurrenceIndex, remaining, type Entry, type Item,
+  occurrence, occurrenceIndex, remaining, REMINDER_DAYS, Temporal, type Entry, type Item,
 } from './items';
 
-const Temporal =
-  (globalThis as typeof globalThis & { Temporal?: typeof PolyfillTemporal }).Temporal ?? PolyfillTemporal;
-
-export const REMINDER_DAYS = [1, 3, 7, 14, 28] as const;
+export { REMINDER_DAYS };
 
 export function reminderMinutes(date: string, days: readonly number[], alertTime: string, timeZone: string): number[] {
   const eventDate = Temporal.PlainDate.from(date);
@@ -48,10 +44,11 @@ export function plannedEvents(
   // Whole dollar amounts read naturally in a reminder; fractional dollars keep their usual formatting.
   const amount = (value: number) => formatRemaining(item, value).replace(/\.00$/, '');
   return [...dates].sort().slice(0, 12).map((date, index) => {
-    const expires = date === item.expiration;
-    let detail = expires ? 'expires' : item.kind === 'credit' && schedule?.type === 'fixed' ? 'resets' : 'due';
-    if (item.kind === 'subscription') detail = `charges: ${amount(item.price ?? 0)}`;
-    else if (index === 0 && hasAmount(item.kind)) detail += `: ${amount(remaining(item, entries, today))} left`;
+    const detail = (() => {
+      if (item.kind === 'subscription') return `charges: ${amount(item.price ?? 0)}`;
+      const verb = date === item.expiration ? 'expires' : item.kind === 'credit' && schedule?.type === 'fixed' ? 'resets' : 'due';
+      return index === 0 && hasAmount(item.kind) ? `${verb}: ${amount(remaining(item, entries, today))} left` : verb;
+    })();
     return {
       id: `lc${item.id.toLowerCase().replace(/[^0-9a-v]/g, '')}${date.replace(/-/g, '')}`,
       date,

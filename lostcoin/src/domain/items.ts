@@ -1,9 +1,11 @@
 import { Temporal as PolyfillTemporal } from 'temporal-polyfill';
-import { REMINDER_DAYS } from './calendar';
 
 // Native Temporal where the browser has it, otherwise the locally bundled polyfill.
-const Temporal =
+export const Temporal =
   (globalThis as typeof globalThis & { Temporal?: typeof PolyfillTemporal }).Temporal ?? PolyfillTemporal;
+
+// Reminder choices: days before the due date.
+export const REMINDER_DAYS = [1, 3, 7, 14, 28] as const;
 
 export const kinds = ['credit', 'pack', 'balance', 'subscription', 'inventory', 'maintenance'] as const;
 export type Kind = (typeof kinds)[number];
