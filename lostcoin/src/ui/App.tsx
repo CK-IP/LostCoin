@@ -111,6 +111,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
         kind,
         { ...choice, every: Number(text('Every')), anniversary: text('Anniversary date'), startsOn: text('Starts on') },
         values.nextChargeDate,
+        item,
       );
       if (showsNextDue) values.nextDue = optional('Next due');
       await onSave(item ? updateItem(item, values) : createItem(values));

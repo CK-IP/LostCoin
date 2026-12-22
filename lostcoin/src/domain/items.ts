@@ -96,8 +96,33 @@ export interface ScheduleChoice {
   startsOn?: string;
 }
 
-// Form choices -> stored schedule. Subscriptions are anchored on their next charge date.
-export function scheduleFromChoice(kind: Kind, choice: ScheduleChoice, nextChargeDate?: string): Schedule | undefined {
+// Only the choice fields that matter for the chosen repeat, so two choices compare equal exactly when they describe
+// the same schedule.
+function choiceKey(kind: Kind, c: ScheduleChoice): string {
+  if (c.repeat === 'none') return 'none';
+  if (c.rolling && allowsRolling(kind)) return JSON.stringify([c.repeat, 'rolling', c.every, c.interval]);
+  if (c.repeat === 'custom') return JSON.stringify([c.repeat, c.every, c.interval, c.startsOn || undefined]);
+  if (c.repeat === 'yearly' && c.yearlyReset === 'anniversary') return JSON.stringify([c.repeat, 'anniversary', c.anniversary || undefined]);
+  return c.repeat;
+}
+
+// Form choices -> stored schedule. An edit that leaves the schedule unchanged keeps the saved one exactly
+// (a changed subscription charge date counts as a change). Otherwise it is built fresh; subscriptions are
+// anchored on their next charge date.
+export function scheduleFromChoice(
+  kind: Kind,
+  choice: ScheduleChoice,
+  nextChargeDate?: string,
+  previous?: Item,
+): Schedule | undefined {
+  if (
+    previous?.schedule &&
+    previous.kind === kind &&
+    (kind !== 'subscription' || nextChargeDate === previous.nextChargeDate) &&
+    choiceKey(kind, choice) === choiceKey(kind, choiceFromSchedule(previous))
+  ) {
+    return previous.schedule;
+  }
   if (!canRepeat(kind) || choice.repeat === 'none') return undefined;
   const custom = choice.repeat === 'custom';
   const schedule: Schedule = {
