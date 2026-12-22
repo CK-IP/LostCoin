@@ -298,13 +298,14 @@ function SettingsForm({ store, native, resumed, onSave }: { store: Store; native
 
   async function changeAppearance(appearance: Settings['appearance']) {
     const previous = settings?.appearance;
-    appearanceChanges++;
+    const change = ++appearanceChanges;
     applyAppearance(appearance);
     setSettings(value => value && { ...value, appearance });
     setError('');
     try {
       await store.saveSettings({ appearance });
     } catch (e) {
+      if (change !== appearanceChanges) return; // a newer pick superseded this one; keep it
       if (previous) {
         appearanceChanges++;
         applyAppearance(previous);
