@@ -21,7 +21,7 @@
 //   Exact alarms denied → text "Alerts may come late" and button "Open Alarms & reminders".
 // - Phone Back button: from a form, item or Settings screen it goes back as the Back button does; on home it
 //   leaves the app (exitApp).
-// - Store: getSettings() → { alertTime: '09:00' } by default, saveSettings(changes); the database moves to
+// - Store: getSettings() → { alertTime: '09:00', appearance: 'system' } by default, saveSettings(changes); the database moves to
 //   version 2 with a settings store and keeps version 1 data.
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -121,8 +121,8 @@ afterEach(() => {
 });
 
 describe('saved settings (criterion 8)', () => {
-  it('a new store has alert time 09:00 and nothing else', async () => {
-    expect(await store.getSettings()).toEqual({ alertTime: '09:00' });
+  it('a new store has alert time 09:00 and appearance system', async () => {
+    expect(await store.getSettings()).toEqual({ alertTime: '09:00', appearance: 'system' });
   });
 
   it('a saved alert time is kept by a fresh store', async () => {
