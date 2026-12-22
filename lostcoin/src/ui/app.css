@@ -51,3 +51,5 @@ dialog:modal { overscroll-behavior: contain; }
 dialog::backdrop { background: #122d26a6; overflow: hidden; overscroll-behavior: contain; }
 @media (min-width: 42rem) { main { padding-inline: 2rem; } }
 @media (forced-colors: active) { button, .item, .overview { border: 1px solid ButtonText; } }
+
+[data-expired="true"] { opacity: .6; }

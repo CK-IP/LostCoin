@@ -14,13 +14,27 @@
 
 ## Rules
 - **No secrets:** store nicknames and amounts only, never card numbers, account numbers or logins. *Why:* it's a personal finance tracker, and a leak must expose nothing.
-- **Every item picks a fixed or rolling schedule.** *Why:* credits reset on set dates, while inspections and filters count from the last time.
-- **Expiration is optional.** *Why:* many items (recurring credits, some gift cards) never expire.
+- **Schedules are optional for credit, inventory and maintenance; subscriptions always repeat.** Credits accept fixed schedules only. Inventory and maintenance accept fixed or rolling schedules. Packs and balances cannot repeat. A subscription without an explicit schedule defaults to monthly, anchored on its next charge date.
+- **Expiration is optional for credit, pack, balance and inventory only.** Subscriptions and maintenance cannot expire. The expiration day is still usable; the item expires the following day.
 - **Schedule options:** monthly, quarterly, twice a year (Jan–Jun / Jul–Dec), yearly (calendar year or card anniversary), plus custom every X days, weeks or months. *Why:* these cover nearly all real benefits.
 - **Corrections are new entries (adjust), not edits.** *Why:* simpler, and the log stays honest.
 - **Changing an item's value or schedule applies going forward.** Detailed change history isn't needed. *Why:* keep it simple.
-- **Unused amount is lost at reset and at expiration**, packs included. "Missed" tracking is nice to have. *Why:* the app is about proactive reminders, not reporting after the fact.
+- **Only credits reset their amount.** Count only entries in the current fixed period, including the start day and excluding the next reset day. Inventory stock never resets. At expiration, credit, pack, balance and inventory show zero remaining. "Missed" tracking is nice to have.
 - **Calendar sync is one-way.** *Why:* simpler and more reliable.
+
+## Schedule calculations and status
+- The stored schedule is `{ type: 'fixed' | 'rolling', every: number, unit: 'days' | 'weeks' | 'months', anchor?: string }`. Every must be a whole number at least 1; fixed schedules require an ISO date anchor, rolling schedules have no anchor.
+- Calendar dates use Temporal.PlainDate. Compute each fixed occurrence from the original anchor plus k times the interval, with overflow constrained. Never repeatedly add months: Jan 31 must return to Mar 31 after February, and a Feb 29 yearly anchor returns to Feb 29 in leap years.
+- Monthly, quarterly, twice-a-year and calendar-year presets start at 2000-01-01, with intervals of 1, 3, 6 and 12 months. Anniversary yearly uses the chosen anniversary date; custom uses Every, Interval and Starts on. Subscription schedules use Next charge date as their anchor.
+- Credit periods extend both before and after the anchor. On a reset day the new period has already started, so its status shows the following reset. Subscription charges stay due on their charge day and advance the day after; they never show a charge before their initial anchor.
+- Rolling maintenance counts from the latest done date; rolling inventory counts from the latest spend date. Replenish and adjust do not advance the replacement date. Before the first done/spend, use the manual next due date, or no due if absent.
+- Fixed maintenance/inventory start with the anchor due. Process done/spend dates in calendar order. An entry strictly after the occurrence preceding the current due covers that due, even if early or late. Advance to the later of the next occurrence and the first occurrence after the entry. For example, Feb 20 done covers Mar 1; Mar 5 done also covers Mar 1 and advances to next year on a yearly schedule. Older entries outside that window do not cover it.
+- Due is the earliest applicable reset, expiration, charge or maintenance/inventory due. Manual Next due applies only without a fixed schedule; with rolling it supplies the first due only.
+- Maintenance and inventory become overdue strictly after their due day. Show **Overdue since YYYY-MM-DD** until covered by done/spend. Credits and subscriptions are never overdue.
+- Expired items show **Expired**, zero remaining and a faded appearance, and stay last on home until deleted. Actions remain available for recording history: entries dated on or before expiration are allowed, entries dated after expiration are refused.
+- Home order is overdue first by due date, then other dated items by due date, then undated items alphabetically, then expired items. Names break date ties.
+- Entries are append-only, with remaining-after captured at creation. For a credit, calculate that snapshot using the entry date's period, including a late-recorded entry. Changing start or schedule changes current calculations without rewriting old snapshots.
+- Local `new Date()` supplies today's year, month and day; all calendar arithmetic uses Temporal. No runtime network or remote polyfill is needed.
 
 ## Pitfalls
 - Mixing up fixed and rolling schedules gives wrong due dates.
@@ -38,8 +52,8 @@
 | spend | Log entry that takes some away |
 | replenish | Log entry that puts some back (top-up, bought more) |
 | adjust | Correction or refund entry |
-| fixed schedule | Resets on set dates (calendar periods or card anniversary) |
-| rolling schedule | Next date counts from the last spend |
+| fixed schedule | Set occurrences from an anchor; credits reset, tasks/replacements stay due until covered |
+| rolling schedule | Next date counts from the latest spend (inventory) or done (maintenance) |
 | reset | Amount refills to full; unused is lost |
 | expiration | Optional final date; whatever is left is gone |
 | due | The next reset, expiration, charge or replacement, whichever comes first |

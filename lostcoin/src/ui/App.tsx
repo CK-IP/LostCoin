@@ -3,7 +3,8 @@ import {
   allowedActions,
   amountInputText,
   createItem,
-  dueDate,
+  isExpired,
+  statusText,
   formatRemaining,
   hasAmount,
   isMoney,
@@ -22,6 +23,7 @@ import {
   type EntryType,
   type Item,
   type Kind,
+  type Schedule,
 } from '../domain/items';
 import type { Store } from '../storage/store';
 import './app.css';
@@ -55,8 +57,40 @@ function Field({ label, multiline, ...props }: InputHTMLAttributes<HTMLInputElem
   );
 }
 
+type Repeat = 'none' | 'monthly' | 'quarterly' | 'twice-a-year' | 'yearly' | 'custom';
+const repeatMonths: Partial<Record<Repeat, number>> = { monthly: 1, quarterly: 3, 'twice-a-year': 6, yearly: 12 };
+
+function initialRepeat(item?: Item): Repeat {
+  const schedule = item?.schedule;
+  if (!schedule) return item?.kind === 'subscription' ? 'monthly' : 'none';
+  if (schedule.unit === 'months') {
+    const preset = (Object.keys(repeatMonths) as Repeat[]).find((key) => repeatMonths[key] === schedule.every);
+    if (preset && (schedule.type === 'rolling' || item?.kind === 'subscription' || preset === 'yearly' || schedule.anchor === '2000-01-01')) return preset;
+  }
+  return 'custom';
+}
+
+function SelectField({ label, value, options, onChange }: {
+  label: string; value: string; options: readonly string[]; onChange: (value: string) => void;
+}) {
+  const id = useId();
+  return <div className="field">
+    <label htmlFor={id}>{label}</label>
+    <select id={id} name={label} value={value} onChange={(event) => onChange(event.target.value)}>
+      {options.map((option) => <option key={option} value={option}>{option}</option>)}
+    </select>
+  </div>;
+}
+
 function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item) => Promise<void>; onCancel: () => void }) {
   const [kind, setKind] = useState<Kind>(item?.kind ?? 'credit');
+  const [repeat, setRepeat] = useState<Repeat>(() => initialRepeat(item));
+  const [countsFrom, setCountsFrom] = useState<Schedule['type']>(item?.schedule?.type ?? 'fixed');
+  const [yearlyReset, setYearlyReset] = useState(item?.schedule?.anchor && item.schedule.anchor !== '2000-01-01' ? 'anniversary' : 'calendar');
+  const [interval, setInterval] = useState<Schedule['unit']>(item?.schedule?.unit ?? 'months');
+  const canRepeat = kind !== 'pack' && kind !== 'balance';
+  const repeats = canRepeat && repeat !== 'none';
+  const rolling = (kind === 'inventory' || kind === 'maintenance') && countsFrom === 'rolling';
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const kindId = useId();
@@ -70,7 +104,7 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
     const optional = (key: string) => text(key) || undefined;
     setBusy(true);
     try {
-      const values: Omit<Item, 'id'> = { kind, name: text('Name'), notes: text('Notes') };
+      const values: Omit<Item, 'id'> = { kind, name: text('Name'), notes: text('Notes'), schedule: undefined, nextDue: undefined };
       if (hasAmount(kind)) {
         values.start = parseAmount(kind, text('Starting amount'));
         values.expiration = optional('Expiration');
@@ -80,7 +114,21 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
         values.price = parseAmount(kind, text('Price'));
         values.nextChargeDate = text('Next charge date');
       }
-      if (takesNextDue(kind)) values.nextDue = optional('Next due');
+      if (repeats) {
+        values.schedule = {
+          type: rolling ? 'rolling' : 'fixed',
+          every: repeat === 'custom' ? Number(text('Every')) : repeatMonths[repeat]!,
+          unit: repeat === 'custom' ? interval : 'months',
+        };
+        if (!rolling) {
+          let anchor = '2000-01-01';
+          if (repeat === 'yearly' && yearlyReset === 'anniversary') anchor = text('Anniversary date');
+          if (repeat === 'custom') anchor = text('Starts on');
+          if (kind === 'subscription') anchor = values.nextChargeDate!;
+          values.schedule.anchor = anchor;
+        }
+      }
+      if (takesNextDue(kind) && (!repeats || rolling)) values.nextDue = optional('Next due');
       await onSave(item ? updateItem(item, values) : createItem(values));
     } catch (e) {
       setError((e as Error).message);
@@ -96,7 +144,11 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
       <p className="hint">Required: name, plus amount and unit or subscription details where shown.</p>
       <div className="field">
         <label htmlFor={kindId}>Kind</label>
-        <select id={kindId} name="Kind" value={kind} disabled={!!item} onChange={(e) => setKind(e.target.value as Kind)}>
+        <select id={kindId} name="Kind" value={kind} disabled={!!item} onChange={(e) => {
+          const next = e.target.value as Kind;
+          setKind(next);
+          setRepeat(next === 'subscription' ? 'monthly' : 'none');
+        }}>
           {kinds.map((k) => (
             <option key={k} value={k}>
               {kindNames[k]}
@@ -121,8 +173,22 @@ function ItemForm({ item, onSave, onCancel }: { item?: Item; onSave: (item: Item
           <Field label="Next charge date" type="date" required defaultValue={item?.nextChargeDate} />
         </>
       )}
+      {canRepeat && <SelectField label="Repeats" value={repeat} options={kind === 'subscription'
+        ? ['monthly', 'quarterly', 'twice-a-year', 'yearly', 'custom']
+        : ['none', 'monthly', 'quarterly', 'twice-a-year', 'yearly', 'custom']} onChange={(value) => setRepeat(value as Repeat)} />}
+      {repeats && (kind === 'inventory' || kind === 'maintenance') &&
+        <SelectField label="Counts from" value={countsFrom} options={['fixed', 'rolling']} onChange={(value) => setCountsFrom(value as Schedule['type'])} />}
+      {repeats && repeat === 'yearly' && !rolling && kind !== 'subscription' && <>
+        <SelectField label="Yearly reset" value={yearlyReset} options={['calendar', 'anniversary']} onChange={setYearlyReset} />
+        {yearlyReset === 'anniversary' && <Field label="Anniversary date" type="date" required defaultValue={item?.schedule?.anchor} />}
+      </>}
+      {repeats && repeat === 'custom' && <>
+        <Field label="Every" type="number" min={1} step={1} required defaultValue={item?.schedule?.every ?? 1} />
+        <SelectField label="Interval" value={interval} options={['days', 'weeks', 'months']} onChange={(value) => setInterval(value as Schedule['unit'])} />
+        {!rolling && kind !== 'subscription' && <Field label="Starts on" type="date" required defaultValue={item?.schedule?.anchor} />}
+      </>}
       {hasAmount(kind) && <Field label="Expiration" type="date" defaultValue={item?.expiration} />}
-      {takesNextDue(kind) && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
+      {takesNextDue(kind) && (!repeats || rolling) && <Field label="Next due" type="date" defaultValue={item?.nextDue} />}
       <Field label="Notes" multiline defaultValue={item?.notes} />
       {error && (
         <p role="alert" tabIndex={-1} ref={errorRef}>
@@ -191,16 +257,15 @@ function HomeList({ items, logs, loaded, onOpen }: { items: Item[]; logs: Logs; 
   }
   return (
     <ul className="items" role="list">
-      {sortForHome(items).map((item) => {
+      {sortForHome(items, logs, today()).map((item) => {
         const log = logs[item.id] ?? [];
-        const due = dueDate(item);
         return (
           <li key={item.id}>
-            <button className="item" onClick={() => onOpen(item)}>
+            <button className="item" data-expired={isExpired(item) ? 'true' : undefined} onClick={() => onOpen(item)}>
               <span className="eyebrow">{kindNames[item.kind]}</span>
               <strong>{item.name}</strong>
               <span data-negative={isNegative(item, log) ? 'true' : undefined}>{summaryText(item, log)}</span>
-              <small>{due ? `Due ${due}` : 'No due date'}</small>
+              <small>{statusText(item, log)}</small>
             </button>
           </li>
         );
@@ -420,11 +485,12 @@ export function App({ store }: { store: Store }) {
 
       {screen === 'detail' && selected && (
         <>
-          <section className="overview">
+          <section className="overview" data-expired={isExpired(selected) ? 'true' : undefined}>
             <span className="eyebrow">{kindNames[selected.kind]}</span>
             <p className="total" data-testid="remaining" data-negative={isNegative(selected, entries) ? 'true' : undefined}>
               {summaryText(selected, entries)}
             </p>
+            <p>{statusText(selected, entries)}</p>
             <dl>
               {selected.expiration && (
                 <>
@@ -432,7 +498,7 @@ export function App({ store }: { store: Store }) {
                   <dd>{selected.expiration}</dd>
                 </>
               )}
-              {selected.nextDue && (
+              {selected.nextDue && selected.schedule?.type !== 'fixed' && (
                 <>
                   <dt>Next due</dt>
                   <dd>{selected.nextDue}</dd>
