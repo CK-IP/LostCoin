@@ -387,7 +387,12 @@ function Confirmation({ type, busy, onConfirm, onClose }: { type: Confirm['type'
     ref.current?.showModal();
   }, []);
   return (
-    <dialog ref={ref} aria-labelledby={id} onClose={onClose}>
+    <dialog ref={ref} closedby={busy ? 'closerequest' : 'any'} aria-labelledby={id} onClose={onClose} onClick={(event) => {
+      if ('closedBy' in HTMLDialogElement.prototype || busy || event.target !== event.currentTarget) return;
+      const rect = event.currentTarget.getBoundingClientRect();
+      if (event.clientX >= rect.left && event.clientX <= rect.right && event.clientY >= rect.top && event.clientY <= rect.bottom) return;
+      ref.current?.close();
+    }}>
       <h1 id={id}>{text.title}</h1>
       <p>{text.body}</p>
       <div className="actions">
