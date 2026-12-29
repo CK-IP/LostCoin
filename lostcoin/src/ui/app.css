@@ -1,66 +1,26 @@
 :root {
-  --bg: #f5f4ee;
-  --surface: #fffefa;
-  --panel: #e7eddf;
-  --text: #183c36;
-  --muted: #52655e;
-  --primary: #245747;
-  --on-primary: #ffffff;
-  --danger: #a52328;
-  --negative: #b01923;
-  --input-border: #708177;
-  --card-border: #c0cec3;
-  --divider: #cbd3cb;
-  --entry-border: #bdcabb;
-  --empty-border: #a6b7aa;
-  --shadow: #183c3608;
-  --focus: #a34c00;
-  --backdrop: #122d26a6;
+  --bg: light-dark(#f5f4ee, #0e1d19);
+  --surface: light-dark(#fffefa, #162a25);
+  --panel: light-dark(#e7eddf, #1f3a33);
+  --text: light-dark(#183c36, #e8efe9);
+  --muted: light-dark(#52655e, #a7b9b1);
+  --primary: light-dark(#245747, #8fd3b4);
+  --on-primary: light-dark(#ffffff, #0e1d19);
+  --danger: light-dark(#a52328, #ff9289);
+  --negative: light-dark(#b01923, #ff9a91);
+  --input-border: light-dark(#708177, #7c968e);
+  --card-border: light-dark(#c0cec3, #36524a);
+  --divider: light-dark(#cbd3cb, #2a423c);
+  --entry-border: light-dark(#bdcabb, #36524a);
+  --empty-border: light-dark(#a6b7aa, #4a6a61);
+  --shadow: light-dark(#183c3608, #00000033);
+  --focus: light-dark(#a34c00, #ffb15c);
+  --backdrop: light-dark(#122d26a6, #000000b3);
   color-scheme: light dark;
   accent-color: var(--primary);
   font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: var(--text); background: var(--bg); font-synthesis: none; line-height: 1.5; }
 :root[data-theme="light"] { color-scheme: light; }
-:root[data-theme="dark"] {
-  --bg: #0e1d19;
-  --surface: #162a25;
-  --panel: #1f3a33;
-  --text: #e8efe9;
-  --muted: #a7b9b1;
-  --primary: #8fd3b4;
-  --on-primary: #0e1d19;
-  --danger: #ff9289;
-  --negative: #ff9a91;
-  --input-border: #7c968e;
-  --card-border: #36524a;
-  --divider: #2a423c;
-  --entry-border: #36524a;
-  --empty-border: #4a6a61;
-  --shadow: #00000033;
-  --focus: #ffb15c;
-  --backdrop: #000000b3;
-  color-scheme: dark;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #0e1d19;
-    --surface: #162a25;
-    --panel: #1f3a33;
-    --text: #e8efe9;
-    --muted: #a7b9b1;
-    --primary: #8fd3b4;
-    --on-primary: #0e1d19;
-    --danger: #ff9289;
-    --negative: #ff9a91;
-    --input-border: #7c968e;
-    --card-border: #36524a;
-    --divider: #2a423c;
-    --entry-border: #36524a;
-    --empty-border: #4a6a61;
-    --shadow: #00000033;
-    --focus: #ffb15c;
-    --backdrop: #000000b3;
-  }
-}
+:root[data-theme="dark"] { color-scheme: dark; }
 
 * { box-sizing: border-box; }
 body { margin: 0; }
