@@ -23,6 +23,8 @@
 - **Changing an item's value or schedule applies going forward.** Detailed change history isn't needed. *Why:* keep it simple.
 - **Only credits reset their amount.** Count only entries in the current fixed period, including the start day and excluding the next reset day. Inventory stock never resets. At expiration, credit, pack, balance and inventory show zero remaining. "Missed" tracking is nice to have.
 - **Reminders are replaced as a whole after every change and whenever the app opens; at most 400 pending.** *Why:* keep phone notifications up to date and within the limit.
+- **One Pages site only:** while the web version is at `ck-ip.github.io`, do not publish another GitHub Pages site from the CK-IP account. *Why:* browsers give all sites at that address one storage space, so another site could read, change or delete LostCoin's items and offline copy in that browser, and clearing its site data would delete them too. The Android app is not affected. (#6, 2026-12-29)
+- **Own web address (later option):** a custom domain would give the web version its own storage space. Items do not move with the address, so build an export and import (or sync) and move them before the switch. (#6, 2026-12-29)
 
 ## Schedule calculations and status
 - The stored schedule is `{ type: 'fixed' | 'rolling', every: number, unit: 'days' | 'weeks' | 'months', anchor?: string }`. Every must be a whole number from 1 to 1000; fixed schedules require an ISO date anchor, rolling schedules have no anchor.

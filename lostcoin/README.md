@@ -9,6 +9,8 @@ An Android app for keeping track of credits, packs, balances, subscriptions, inv
 3. When Android asks, allow **Install unknown apps** for your browser once.
 4. Install LostCoin, then open it from its icon.
 
+Web version only (the phone app is not affected): it shares its browser storage with every site at `ck-ip.github.io`. Do not publish another GitHub Pages site from the CK-IP account, because that site could read, change or delete LostCoin's items in that browser. The full rule is in [`docs/domain.md`](../docs/domain.md).
+
 ## Update
 
 Download the newer **LostCoin.apk** from the same release page and install the newer file over the old one. Never uninstall first, because uninstalling deletes your items.
