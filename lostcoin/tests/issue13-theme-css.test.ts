@@ -2,17 +2,18 @@
 // Acceptance tests for issue #13 — the light and dark colours in app.css (plan criteria 5, 6, 7, 7b, 8, 9).
 //
 // Contract (src/ui/app.css):
-// - A `:root { … }` rule defines every colour token with today's light value, plus `color-scheme: light dark`
-//   and `accent-color: var(--primary)`.
-// - `:root[data-theme="dark"] { … }` defines every token's dark value and `color-scheme: dark`.
-// - `@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) { … } }` defines the same dark values.
-// - `:root[data-theme="light"] { … }` sets `color-scheme: light`.
-// - Outside those rules (and the forced-colors block) no rule names a colour by hex or by name; all use tokens.
+// - A `:root { … }` rule defines every colour token as light-dark(light, dark), exactly once across the raw file,
+//   with today's light value and the approved dark value, plus `color-scheme: light dark` and `accent-color: var(--primary)`.
+// - `:root[data-theme="dark"] { … }` contains only `color-scheme: dark`.
+// - `:root[data-theme="light"] { … }` contains only `color-scheme: light`.
+// - No prefers-color-scheme block is present.
+// - Outside :root (and the forced-colors block) no rule names a colour by hex or by name; all use tokens.
 // - `.icon-button` has no border; `:focus-visible` keeps an outline in var(--focus).
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
-const css = readFileSync(resolve(__dirname, '../src/ui/app.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+const rawCss = readFileSync(resolve(__dirname, '../src/ui/app.css'), 'utf8');
+const css = rawCss.replace(/\/\*[\s\S]*?\*\//g, '');
 
 // Top-level rules as [selector or at-rule prelude, body]; at-rule bodies keep their inner rules as text.
 function rules(text: string): [string, string][] {
@@ -43,11 +44,14 @@ function decls(b: string): Record<string, string> {
   return Object.fromEntries(b.split(';').map((d) => d.split(/:(.*)/s)).filter(([k, v]) => k && v !== undefined)
     .map(([k, v]) => [k.trim(), v.trim().toLowerCase()]));
 }
-const mediaDark = () => {
-  const m = rules(css).filter(([sel]) => /^@media\s*\(\s*prefers-color-scheme\s*:\s*dark\s*\)$/.test(norm(sel)));
-  expect(m.length, '@media (prefers-color-scheme: dark)').toBeGreaterThan(0);
-  return m.map(([, b]) => b).join('\n');
-};
+function tokens(look: 'light' | 'dark'): Record<string, string> {
+  const root = decls(body(':root'));
+  return Object.fromEntries(Object.keys(LIGHT).map((k) => {
+    const pair = /^light-dark\(\s*(#[0-9a-f]{3,8})\s*,\s*(#[0-9a-f]{3,8})\s*\)$/.exec(root[k] ?? '');
+    expect(pair, k).not.toBeNull();
+    return [k, pair![look === 'light' ? 1 : 2]];
+  }));
+}
 
 const LIGHT: Record<string, string> = {
   '--bg': '#f5f4ee', '--surface': '#fffefa', '--panel': '#e7eddf', '--text': '#183c36', '--muted': '#52655e',
@@ -66,21 +70,27 @@ const TODAY = ['#183c36', '#f5f4ee', '#cbd3cb', '#52655e', '#245747', '#a52328',
   '#c0cec3', '#183c3608', '#a6b7aa', '#e7eddf', '#b01923', '#bdcabb', '#122d26a6', '#ffffff'];
 
 describe('criterion 5 — light keeps every colour of today, dark uses the approved colours', () => {
-  it('light tokens hold today’s values', () => {
-    const root = decls(body(':root'));
-    for (const [k, v] of Object.entries(LIGHT)) expect(root[k], k).toBe(v);
-    const values = new Set(Object.keys(LIGHT).map((k) => root[k]));
+  it('light arguments hold today’s values', () => {
+    const light = tokens('light');
+    for (const [k, v] of Object.entries(LIGHT)) expect(light[k], k).toBe(v);
+    const values = new Set(Object.keys(LIGHT).map((k) => light[k]));
     for (const c of TODAY) expect(values.has(c), c).toBe(true);
   });
 
-  it('dark tokens apply when chosen', () => {
-    const dark = decls(body(':root[data-theme="dark"]'));
+  it('dark arguments hold the approved values', () => {
+    const dark = tokens('dark');
     for (const [k, v] of Object.entries(DARK)) expect(dark[k], k).toBe(v);
   });
 
-  it('dark tokens apply on a dark phone unless Light is chosen', () => {
-    const dark = decls(body(':root:not([data-theme="light"])', mediaDark()));
-    for (const [k, v] of Object.entries(DARK)) expect(dark[k], k).toBe(v);
+  it('declares tokens once and switches themes using only color-scheme', () => {
+    for (const k of Object.keys(LIGHT)) {
+      const declarations = rawCss.match(new RegExp(`(^|[^\\w-])${k}\\s*:`, 'g')) ?? [];
+      expect(declarations.length, k).toBe(1);
+    }
+    expect(css).not.toMatch(/@media\b[^{]*\bprefers-color-scheme\b/i);
+    for (const selector of [':root[data-theme="light"]', ':root[data-theme="dark"]']) {
+      expect(Object.keys(decls(body(selector))), selector).toEqual(['color-scheme']);
+    }
   });
 });
 
@@ -115,8 +125,8 @@ describe('criterion 7 — contrast in both looks', () => {
     ['--negative', '--bg', 4.5], ['--negative', '--surface', 4.5], ['--negative', '--panel', 4.5],
     ['--input-border', '--surface', 3], ['--focus', '--bg', 3],
   ];
-  it.each([['light', ':root'], ['dark', ':root[data-theme="dark"]']])('%s', (_, selector) => {
-    const t = decls(body(selector));
+  it.each(['light', 'dark'] as const)('%s', (look) => {
+    const t = tokens(look);
     const low = pairs.map(([fg, bg, need]) => [fg, bg, ratio(t[fg], t[bg]), need] as const)
       .filter(([, , r, need]) => !(r >= need)).map(([fg, bg, r]) => `${fg} on ${bg}: ${r.toFixed(2)}`);
     expect(low).toEqual([]);
@@ -128,8 +138,8 @@ describe('criterion 8 — every rule uses the colour tokens', () => {
     const offenders: string[] = [];
     for (const [sel, b] of rules(css)) {
       const s = norm(sel);
-      if (s === ':root' || s.startsWith(':root[data-theme=')) continue;
-      if (/^@media\s*\(\s*(prefers-color-scheme|forced-colors)/.test(s)) continue;
+      if (s === ':root') continue;
+      if (/^@media\s*\(\s*forced-colors/.test(s)) continue;
       const inner = s.startsWith('@') ? rules(b) : [[sel, b] as [string, string]];
       for (const [isel, ib] of inner) {
         for (const [k, v] of Object.entries(decls(ib))) {
